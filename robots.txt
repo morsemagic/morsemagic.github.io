@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://morsemagic.github.io/sitemap.xml

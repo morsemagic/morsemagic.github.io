@@ -1,0 +1,164 @@
+/* Morse Magic. The look of the videos: charcoal, white, and orange for whatever is sounding. */
+@font-face { font-family: "Morse Letters"; src: url("/img/open-sans-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  --ground: #212121; --panel: #1b1b1c; --line: #3b3b3b; --idle: #5a5a5a;
+  --text: #fff; --soft: #bdbdbd; --orange: #f90;
+  --head: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --edge: clamp(1.1rem, 4vw, 3rem);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--ground); color: var(--text); font: 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body > * { max-width: 76rem; margin-inline: auto; padding-inline: var(--edge); }
+h1, h2, h3 { font-family: var(--head); font-weight: 700; line-height: 1.12; letter-spacing: -.015em; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 6.2vw, 4.75rem); line-height: 1; letter-spacing: -.03em; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
+h3 { font-size: 1.25rem; }
+p { max-width: 62ch; }
+a { color: inherit; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: .2em; }
+a:hover { color: var(--orange); }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 2px; }
+.hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html:not(.js) :is(.player, .taster .controls, .taster .meaning) { display: none; }
+
+/* buttons */
+.button, .go { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .5rem 1.4rem; border: 2px solid var(--orange); border-radius: 4px; background: var(--orange); color: #1b1b1c; font: 700 1.0625rem/1.2 var(--head); text-decoration: none; cursor: pointer; }
+.button:hover, .go:hover { background: #ffb13d; border-color: #ffb13d; color: #1b1b1c; }
+.go { min-width: 9.5rem; }
+.button.plain, .next { background: none; border-color: var(--idle); color: var(--text); }
+.next { min-height: 3rem; padding: .5rem 1.4rem; border: 2px solid var(--idle); border-radius: 4px; font: 700 1.0625rem/1.2 var(--head); cursor: pointer; }
+.button.plain:hover, .next:hover { border-color: var(--text); background: none; color: var(--text); }
+[hidden] { display: none !important; }
+
+/* top and bottom of every page */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
+.top .logo { display: block; width: 5rem; }
+.top nav { display: flex; gap: clamp(1rem, 3vw, 2rem); font: 700 1rem/1 var(--head); }
+.top nav a { text-decoration: none; padding-block: .75rem; }
+.foot { background: linear-gradient(var(--line), var(--line)) center top / calc(100% - 2 * var(--edge)) 1px no-repeat; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 2rem; margin-top: 6rem; padding-block: 2.5rem 3.5rem; color: var(--soft); }
+.foot .bye { font: 700 1.5rem/1.2 var(--head); color: var(--text); }
+.foot nav { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; }
+.foot nav a { padding-block: .4rem; }
+
+/* letters over their dits and dahs. Sizes are in em, so the script only sets one font size. */
+.word { --most: 120; width: 100%; text-align: center; }
+.line { display: inline-flex; gap: calc(var(--gap) * .17em); max-width: none; white-space: nowrap; }
+.line.rows { display: flex; flex-wrap: wrap; justify-content: center; row-gap: .5em; }
+.group { display: flex; }
+.letter { display: flex; flex-direction: column; align-items: center; }
+.letter + .letter { margin-left: calc(var(--gap) * .073em); }
+.letter b { font: 700 1em/1.2 "Morse Letters", var(--head); }
+.code { display: flex; gap: .06em; height: .09em; }
+.code i { height: .09em; background: var(--idle); }
+.dit { width: .09em; border-radius: 50%; }
+.dah { width: .25em; }
+.code i.on { background: var(--orange); }
+.listening b { visibility: hidden; }
+.listening i:not(.on) { visibility: hidden; }
+
+/* front page: hear one before you read anything */
+.hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center; gap: 2rem clamp(2rem, 5vw, 5rem); padding-block: clamp(1.5rem, 4vw, 3.5rem) 5rem; }
+.hero h1 span { color: var(--orange); }
+.hero .lead { margin-top: 1.5rem; font-size: 1.2rem; color: var(--soft); max-width: 34rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
+.taster { display: grid; justify-items: center; text-align: center; }
+.wizard { width: min(100%, 19rem); }
+.wizard .ring { fill: #3f3f3f; }
+.wizard .ring.on { fill: var(--orange); }
+.wizard .him { fill: var(--text); }
+.taster .word { --most: 104; height: 9.6rem; display: grid; align-items: center; margin-top: .5rem; }
+.ask { font: 700 1.6rem/1.2 var(--head); }
+.taster .line { justify-self: center; }
+.meaning { min-height: 1.7rem; margin-block: .25rem 1.25rem; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+
+/* how it works */
+.how { padding-block: 1rem 5.5rem; }
+.how > p { margin-top: 1rem; color: var(--soft); }
+.steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-block: 2.5rem; }
+.steps li { border-top: 3px solid var(--text); padding-top: 1rem; }
+.steps p { margin-top: .5rem; color: var(--soft); }
+.how .code { display: inline-flex; font-size: 8rem; margin-top: .1em; }
+
+/* the course */
+.course { padding-block: 1rem 0; }
+.course > p { margin-top: .75rem; color: var(--soft); }
+.course h3 { margin: 3rem 0 1.1rem; }
+.cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1.75rem 1.25rem; }
+.card { position: relative; display: block; text-decoration: none; }
+.card img { width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: var(--panel); }
+.card:hover img, .card:focus-visible img { box-shadow: 0 0 0 3px var(--orange); }
+.card strong { display: block; margin-top: .6rem; font: 700 1rem/1.3 var(--head); }
+.card small { display: block; margin-top: .15rem; font-size: .9rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+/* type your own, or hear a lesson's word again */
+.player { margin-block: 5.5rem 0; }
+.player .stage { margin-top: 1.5rem; padding: 1.5rem clamp(1rem, 3vw, 2.25rem) 1.75rem; background: var(--panel); border-radius: 6px; }
+.player .word { min-height: 13rem; padding-block: 1.5rem 2rem; display: grid; align-items: center; }
+.player .line { justify-self: center; }
+.player > p { margin-top: .75rem; color: var(--soft); }
+.type { display: block; font: 700 1rem/1.4 var(--head); }
+.entry { display: block; width: min(100%, 26rem); margin-top: .4rem; padding: .6rem .8rem; border: 2px solid var(--idle); border-radius: 4px; background: var(--ground); color: var(--text); font: 700 1.25rem/1.3 var(--head); text-transform: uppercase; }
+.note { min-height: 1.6rem; margin-top: .35rem; font-size: .95rem; color: var(--soft); }
+.picks { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pick { min-width: 2.9rem; min-height: 2.75rem; padding: .35rem .85rem; border: 2px solid var(--idle); border-radius: 4px; background: none; color: var(--text); font: 700 1.05rem/1.2 "Morse Letters", var(--head); cursor: pointer; }
+.pick:hover { border-color: var(--text); }
+.pick[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--panel); }
+.knobs { display: flex; flex-wrap: wrap; align-items: end; gap: 1.25rem 2rem; }
+.gaps { border: 0; padding: 0; min-width: 0; }
+.gaps legend { padding: 0; margin-bottom: .4rem; font: 700 .95rem/1.3 var(--head); }
+.gaps div { display: flex; flex-wrap: wrap; border: 2px solid var(--idle); border-radius: 4px; overflow: hidden; }
+.gaps label { position: relative; flex: 1 0 auto; text-align: center; cursor: pointer; }
+.gaps input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.gaps span { display: block; padding: .55rem .95rem; font-size: 1rem; line-height: 1.4; }
+.gaps input:checked + span { background: var(--text); color: var(--panel); font-weight: 600; }
+.gaps input:focus-visible + span { outline: 3px solid var(--orange); outline-offset: -3px; }
+.loop { display: inline-flex; align-items: center; gap: .55rem; min-height: 3rem; cursor: pointer; }
+.loop input { width: 1.25rem; height: 1.25rem; accent-color: var(--orange); }
+
+/* also on the channel, and about */
+.more, .about { padding-top: 5.5rem; }
+.reel { --tall: 17rem; list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1.5rem; }
+.reel li { width: calc(var(--tall) * var(--shape)); }
+.reel img { aspect-ratio: var(--shape); }
+.about p { margin-top: 1rem; color: var(--soft); }
+
+/* one lesson */
+.lesson { padding-top: 1rem; }
+.lesson .which { font: 700 1.25rem/1.3 var(--head); color: var(--soft); }
+.lesson h1 { margin-top: .35rem; font-size: clamp(2rem, 4.6vw, 3.25rem); line-height: 1.08; }
+.video { margin-top: 1.75rem; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; }
+.video :is(a, img, iframe) { display: block; width: 100%; height: 100%; border: 0; }
+.video a { position: relative; }
+.video a::after { content: ""; position: absolute; right: 4%; bottom: 7%; width: clamp(3.5rem, 9vw, 5.5rem); aspect-ratio: 1; border-radius: 50%; background: #fff url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 6.5v11l9-5.5z" fill="%231b1b1c"/></svg>') center / 70% no-repeat; box-shadow: 0 0 0 6px #1b1b1ccc; }
+.video a:hover::after { background-color: var(--orange); }
+.words { margin-top: 2.25rem; }
+.words p + p { margin-top: 1rem; }
+.words p:first-child { font-size: 1.25rem; line-height: 1.5; }
+.words p:not(:first-child) { color: var(--soft); }
+.lesson .player { margin-top: 3.5rem; }
+.turn { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-top: 4.5rem; }
+.turn .card { max-width: 22rem; }
+.turn .card span { display: block; margin-bottom: .5rem; font: 700 1rem/1.3 var(--head); color: var(--soft); }
+.turn .after { justify-self: end; grid-column: 2; }
+
+@media (max-width: 56rem) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding-bottom: 4rem; }
+  .wizard { width: min(62%, 15rem); }
+  .taster { padding: 1.5rem 1rem 1.75rem; background: var(--panel); border-radius: 6px; }
+  .taster .word { height: 7.5rem; --most: 80; }
+  .meaning { min-height: 3.4rem; }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem .9rem; }
+  .card strong { font-size: .95rem; }
+  .top .logo { width: 4.25rem; }
+  .player .word { min-height: 10rem; --most: 84; }
+  .gaps { width: 100%; }
+  .gaps span { padding-inline: .6rem; font-size: .95rem; }
+  .reel { --tall: 11rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
