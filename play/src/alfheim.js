@@ -51,7 +51,7 @@ function lantern(x, y, lit, t) {
   if (lit) { rect(x + 6, y - 9, 4, 6, "#fffbe0"); pen.globalAlpha = 0.16 + Math.sin(t * 3 + x) * 0.03; disc(x + 8, y - 6, 15, 15, GOLD); pen.globalAlpha = 1; }
 }
 chart("alfheim", ALFHEIM, {
-  hush: true,                                       // nobody speaks here: they write on slates
+  hush: true, room: glade,                          // nobody speaks here: they write on slates
   under: { g: ":", f: ":", 1: ":", 2: ":" }, song: () => reached("dawn") ? "thaw" : "alfheim",
   gate: { x: 16, y: 23 }, heart: [35.5, 21], season: () => reached("dawn") ? "dawn" : "dusk", next: "dawn", bridge: () => reached("hall"),
   foes: { 1: { kind: "moth", awake: () => reached("twins") }, 2: { kind: "wisp", awake: () => reached("hall") } },
@@ -107,7 +107,7 @@ const dial = list => list[Math.floor(Math.random() * list.length)];
 const CALLS = { Q2LED: "DELLING", Q1POLE: "SVEN", Q2NE: "ENN", Q2OWL: "SIGNY", Q2SOW: "FREY", Q1COD: "ARNE", Q1DENT: "BROKK", Q1PET: "LEIF" };
 const strangeCall = () => `Q${dial([1, 2])}${Array.from({ length: dial([2, 3, 3]) }, () => dial("CLRSTNDWP")).join("")}`;
 Object.assign(FOES, {
-  moth: { name: "MOTH", hp: 12, hits: 1, elf: true, ends: "flutters off, full of numbers.", line: "MOTH flaps out some numbers. Copy them.", intro: "A MOTH comes for the light! It eats numbers.",
+  moth: { name: "MOTH", hp: 12, hits: 1, room: glade, bed: "the moss", ends: "flutters off, full of numbers.", line: "MOTH flaps out some numbers. Copy them.", intro: "A MOTH comes for the light! It eats numbers.",
     sends: (records, fair) => fair ? "599" : Array.from({ length: 3 }, () => dial("1234567890")).join(""),
     small(x, y, t) { const f = Math.abs(Math.sin(t * 9)) * 7; for (const s of [-1, 1]) { disc(x + s * (3 + f / 2), y - 1, 1 + f / 2, 5, "#c8f0c0"); disc(x + s * (2 + f / 2), y + 4, 1 + f / 3, 3, "#7fc0a0"); } rect(x - 1, y - 5, 3, 11, "#4a3a2a"); },
     draw(cx, cy, t, loud) {
@@ -121,7 +121,7 @@ Object.assign(FOES, {
       disc(cx, cy, 6, 24, "#4a3a2a"); disc(cx, cy - 18, 8, 7, "#6b5640"); for (const s of [-1, 1]) { disc(cx + s * 4, cy - 19, 3, 3, "#ffffff"); rect(cx + s * 4 - 1, cy - 19, 2, 3, INK); }
       if (loud) rect(cx - 2, cy - 13, 5, 4, INK);
     } },
-  wisp: { name: "WISP", hp: 13, hits: 1, surprise: 0.4, fade: true, elf: true, ends: "goes out like a candle.", line: "WISP fades in and out. Copy it.", intro: "A WISP drifts in. Its signal comes and goes. Hams call that QSB.",
+  wisp: { name: "WISP", hp: 13, hits: 1, surprise: 0.4, fade: true, room: glade, bed: "the moss", ends: "goes out like a candle.", line: "WISP fades in and out. Copy it.", intro: "A WISP drifts in. Its signal comes and goes. Hams call that QSB.",
     small(x, y, t) { pen.globalAlpha = 0.45 + 0.4 * Math.sin(t * 2.4 + x) ** 2; disc(x, y, 5, 6, "#8fe8ff"); disc(x, y - 5, 2, 4, "#8fe8ff"); disc(x, y + 1, 3, 3, "#ffffff"); pen.globalAlpha = 1; },
     draw(cx, cy, t, loud) {
       pen.globalAlpha = loud ? strength(now() - tone.begin) : 0.5 + 0.3 * Math.sin(t * 1.6);
@@ -132,7 +132,7 @@ Object.assign(FOES, {
       disc(cx, cy + 18, loud ? 5 : 3, loud ? 5 : 1, INK);
       pen.globalAlpha = 1;
     } },
-  slim: { name: "SLIM", hp: 20, hits: 3, elf: true, masks: true, ends: "takes a bow.", line: "He sends a call sign. Whose is it?", intro: "SLIM, the pirate! He has a mask for every name, and every name is stolen.",
+  slim: { name: "SLIM", hp: 20, hits: 3, room: glade, bed: "the moss", song: "slim", masks: true, ends: "takes a bow.", line: "He sends a call sign. Whose is it?", intro: "SLIM, the pirate! He has a mask for every name, and every name is stolen.",
     /** Fair is a call that's in your log. Once he's losing, he tries yours. */
     sends(records, fair) { for (;;) { const name = this.stolen(fair); if (name !== this.last) return this.last = name; } },          // never the same one twice running
     stolen(fair) { return this.left <= this.hp / 2 && Math.random() < 0.35 ? wordOf("CALL") : fair ? dial(["Q2LED", "Q1POLE", "Q2NE"]) : Math.random() < 0.5 ? dial(Object.keys(CALLS)) : strangeCall(); },

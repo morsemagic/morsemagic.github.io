@@ -21,15 +21,16 @@ STAGES.push(...[
   { name: "ring", at: [35, 14], words: 9, goal: "Listen at the stone ring", target: () => ({ x: 35, y: 20 }) },
   { name: "pirate", at: [35, 19], words: 9, goal: "Unmask the pirate", target: () => ({ x: 35, y: 20 }) },
   { name: "answer", at: [35, 19], words: 9, goal: "Call CQ from the ring", target: () => ({ x: 35, y: 20 }) },
-  { name: "dawn", at: [35, 19], words: 9, goal: "Alfheim is on the air!", target: null },
+  { name: "dawn", at: [35, 19], words: 9, goal: "Listen at YAGIDRASIL", target: () => realm.gate },
 ].map(stage => ({ ...stage, realm: "alfheim" })));
 
 /** Goes to another world, through the tree. */
-async function travel(name, x, y) {
+async function travel(name) {
   const dark = push({ k: 0, draw() { pen.globalAlpha = this.k; rect(0, 0, W, H, INK); pen.globalAlpha = 1; }, press() {}, tap() {} });
   await animate(0.6, k => dark.k = k);
   visit(name);
   save.realm = name;
+  const x = realm.gate.x, y = realm.gate.y + 1;
   Object.assign(hero, { x, y, to: null, path: [], dir: "down" });
   Object.assign(save, { x, y });
   store();
@@ -37,16 +38,22 @@ async function travel(name, x, y) {
   await animate(0.6, k => dark.k = 1 - k);
   drop(dark);
 }
+/** The tree goes to every world you've opened. */
+async function ride() {
+  const open = [...new Set(STAGES.slice(0, save.stage + 1).map(stage => stage.realm))].filter(name => name !== realm.name);
+  const to = open[await choose([...open.map(name => ({ label: `GO TO ${name.toUpperCase()}` })), { label: `STAY IN ${realm.name.toUpperCase()}` }], { wide: 200, back: true })];
+  if (to) await travel(to);
+}
 /** The tree in Midgard, once forty meters is open. */
 async function climb() {
-  if (reached("hush")) { if (await choose([{ label: "CLIMB TO ALFHEIM" }, { label: "STAY IN MIDGARD" }], { wide: 200, back: true }) === 0) await travel("alfheim", 16, 24); return; }
+  if (reached("hush")) return ride();
   await say("", "You put your ear to the bark. Under all the voices there's a second hum, higher up. Thin and quick, like rain on glass.");
   await say("ELMER", "You hear it too? That's thirty meters. ALFHEIM, where the light elves live. Lovely folks.");
   await say("ELMER", "They went quiet the same winter we did. Quieter than usual, I mean. You'll see.");
   if (await choose([{ label: "CLIMB UP" }, { label: "NOT YET" }], { wide: 200, back: true }) !== 0) return say("ELMER", "No hurry. It's a tree. It'll wait.");
   advance("hush");
   await say("", "You climb until the snow stops. Then the wind stops. Then everything stops.");
-  await travel("alfheim", 16, 24);
+  await travel("alfheim");
   await say("DAH", "KRA!");
   await say("", "Every elf in Alfheim turns around and puts a finger to their lips.");
   await say("ELMER", "Should have said. No voices on thirty meters. It's the law. Dits, dahs, or chalk.");
@@ -66,26 +73,11 @@ function logPage(entries) {
   text("CALL", 32, 14, "#8a5a34"); text("RST", 108, 14, "#8a5a34"); text("WHO", 152, 14, "#8a5a34");
   entries.slice(-6).forEach(({ call, rst, who }, i) => { text(call, 32, 24 + i * 15, INK); text(rst, 108, 24 + i * 15, INK); text(who, 152, 24 + i * 15, "#5a6389"); });
 }
-const sameReport = (a, b) => a.replaceAll("N", "9") === b.replaceAll("N", "9");
-/**
- * One contact: they send DE, their call and your report, and you log it. Only what you missed comes round again. After the third try somebody helps.
- * Adds it to entries.
- */
-async function contact(entries, { call: sign, rst, who }, { gap = 5, ask = "Log what they send." } = {}) {
-  const want = [sign, rst], volume = 0.3;
-  let filled = ["", ""];
-  for (let tries = 1; ; tries++) {
-    const missing = want.filter((_, i) => !filled[i]);
-    const { typed } = await takeDown(i => hear(i === undefined ? missing.length > 1 ? `DE ${sign} ${rst}` : missing[0] : want[i], gap, { volume }), tries > 1 ? "Once more, just that." : ask, { boxes: ["CALL", "RST"], filled });
-    const good = [typed[0] === sign, sameReport(typed[1], rst)];
-    if (good[0] && good[1]) break;
-    filled = want.map((words, i) => good[i] ? words : "");
-    sfx("fizzle");
-    const wrong = want.flatMap((words, i) => good[i] ? [] : [`${["CALL", "RST"][i]}: you wrote ${typed[i]}.`]).join(" ");
-    if (tries < 3) await say("", `${wrong} You ask again, and they send it again. Everybody does.`);
-    else { await say("", `${wrong} It was ${want.filter((_, i) => !good[i]).join(" and ")}. Hear it one more time.`); await hear(want.filter((_, i) => !good[i]).join(" "), gap, { volume }); break; }
-  }
-  entries.push({ call: sign, rst, who, band: "30M" });
+/** One contact: they send DE, their call and your report, and you log it. With a name, they send that too: OP is the operator. Adds it to entries. */
+async function contact(entries, { call: sign, rst, who }, { band = "30M", name = "", ...how } = {}) {
+  if (name) await fillIn(FORMS.named, [sign, rst, name], `DE ${sign} ${rst} OP ${name}`, how);
+  else await fillIn(FORMS.contact, [sign, rst], `DE ${sign} ${rst}`, how);
+  entries.push({ call: sign, rst, who, band });
   sfx("rune");
 }
 
@@ -213,7 +205,7 @@ REALMS.alfheim.talk = {
     await say("ELMER", "We were brothers once. More or less. Never mind. You've got a band to open.");
     advance("answer");
   },
-  async TREE() { if (await choose([{ label: "DOWN TO MIDGARD" }, { label: "STAY IN ALFHEIM" }], { wide: 200, back: true }) === 0) await travel("midgard", 44, 9); },
+  async TREE() { return reached("dawn") && !reached("port") ? climbAgain() : ride(); },
   async FIRE() { await TALK.FIRE(); },
   async LAMP() { return say("", reached("twins") ? "It's burning nicely. If you look closely, there's a number in the flame." : "A dark lantern. Something has eaten the light right out of it."); },
   async DOOR() { return say("", "There's a note on the door: PLEASE KNOCK IN MORSE."); },

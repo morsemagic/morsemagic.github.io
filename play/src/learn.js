@@ -33,12 +33,19 @@ function pickWord(records, last, random = Math.random) {
   return words.find(word => (roll -= weight(word)) < 0) ?? words.at(-1);
 }
 
+/** How well you know your words, going by the middle one. Words that aren't runes are spaced by it. */
+function typicalStep(records) {
+  const steps = Object.values(records).map(({ step }) => step).sort((a, b) => a - b);
+  return steps[(steps.length - 1) >> 1];
+}
+
 /** Words nobody has taught you, in letters you know. You can't guess them, so you have to copy them. Some mean something on the air. */
 const SURPRISES = {
   CL: "I'm closing down", QSL: "yes, I got it", QSO: "a contact", COOL: "", SOLO: "", ROLL: "", COLOR: "", CROSS: "",
   QRT: "I'm going off the air", QRO: "more power", LOST: "", SLOT: "", QRN: "static on the band", NR: "number", TNT: "", NOT: "", SNORT: "", COTTON: "",
   RED: "", TREE: "", ELDER: "", SEND: "", NEST: "", CODE: "", TEST: "a contest", ES: "and", NET: "a group on the air", STONE: "", CLOSE: "",
   QRP: "low power", RPT: "say that again", PWR: "power", OP: "operator", NW: "now", OWL: "", TOWER: "", SPEED: "", TWO: "", WREN: "", SLEEP: "", CROW: "",
+  DX: "a long way off", RX: "receiver", TX: "transmitter", XYL: "the wife", COPY: "CPY, spelled out", COFFEE: "what every radio runs on", FOX: "", FROST: "", FLY: "", YES: "", FLOOR: "", SOFT: "", SORRY: "", PROXY: "", FERRY: "",
 };
 function pickSurprise(records, random = Math.random) {
   const words = Object.keys(records).map(wordOf), letters = lettersOf(records), any = list => list[Math.floor(random() * list.length)];

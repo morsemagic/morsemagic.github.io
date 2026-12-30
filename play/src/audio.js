@@ -56,17 +56,18 @@ function schedule(ctx, target, marks, begin, pitch, volume = 0.4, fade = false) 
   return osc;
 }
 
-/** Sends a word to the player. Resolves true at the end, false if something cut it short. */
-function hear(word, gap = 3, { wpm = 15, volume = 0.4, fade = false } = {}) {
+/** Sends a word to the player. Resolves true at the end, false if something cut it short.
+    over is somebody else sending at the same time, higher and fainter: { words, volume }. Hams call that QRM. */
+function hear(word, gap = 3, { wpm = 15, volume = 0.4, fade = false, over = null } = {}) {
   hush();
   wake();
   const { marks, length } = timeline(word, gap, 1.2 / wpm), lead = 0.12;
-  const osc = RATE === 1 ? schedule(sound.ctx, sound.main, marks, sound.ctx.currentTime + lead, save.pitch, volume, fade) : null;
+  const at = sound.ctx.currentTime + lead, tones = RATE === 1 ? [schedule(sound.ctx, sound.main, marks, at, save.pitch, volume, fade)] : [];
+  if (over && RATE === 1) tones.push(schedule(sound.ctx, sound.main, timeline(over.words, 3, 1.2 / 18).marks.filter(mark => mark.end < length), at, save.pitch * 1.6, over.volume));
   return new Promise(done => {
     Object.assign(tone, { on: true, word, gap, marks, lit: 0, since: -1, begin: now() + lead + (sound.ctx.outputLatency || 0), length });
     tone.stop = finished => {
-      osc?.stop();
-      osc?.disconnect();
+      for (const osc of tones) { osc.stop(); osc.disconnect(); }
       Object.assign(tone, { on: false, stop: null, since: -1, lit: finished ? marks.length : 0 });
       done(finished);
     };
@@ -199,6 +200,16 @@ const SONGS = {
     { word: "5NN", lead: [74, 75, 74, 73, 74, 79, 77, 76, 73], bass: [34, 33], chord: [Bb, A] },
     { word: "5NN", lead: [77, 78, 77, 76, 77, 81, 77, 72, 74], bass: [41, 36], chord: [F, C] },
     { word: "5NN", lead: [79, 77, 76, 74, 73, 74, 76, 73, 69], bass: [43, 33], chord: [Gm, A] }] },
+  vanaheim: { step: 0.098, drums: "k.h.k.h.s.h.k.h.", phrases: [     // market day: TNX FER, TNX FER
+    { word: "TNX", lead: [74, 78, 76, 74, 76, 78, 81], bass: [38, 43], chord: [D, G] },
+    { word: "FER", lead: [79, 78, 76, 79, 78, 76, 74, 73], bass: [43, 33], chord: [G, A] },
+    { word: "TNX", lead: [81, 79, 78, 76, 78, 79, 78], bass: [38, 38], chord: [D, D] },
+    { word: "FER", lead: [76, 78, 79, 76, 73, 74, 76, 74], bass: [33, 38], chord: [A, D] }] },
+  gullveig: { step: 0.084, drums: march, phrases: [    // the same tune, and it's gone sour
+    { word: "TNX", lead: [74, 77, 76, 74, 73, 74, 81], bass: [38, 33], chord: [Dm, A] },
+    { word: "FER", lead: [79, 77, 76, 79, 77, 76, 74, 73], bass: [43, 33], chord: [Gm, A] },
+    { word: "TNX", lead: [81, 82, 81, 77, 76, 74, 77], bass: [34, 41], chord: [Bb, F] },
+    { word: "FER", lead: [76, 77, 79, 76, 73, 74, 76, 74], bass: [33, 38], chord: [A, Dm] }] },
   thaw: { step: 0.105, drums: light, phrases: [       // the road song again, in a major key
     { word: "CQ", lead: [69, 74, 76, 74, 78, 76, 74, 76], bass: [38, 43], chord: [D, G] },
     { word: "CQ", lead: [69, 74, 76, 78, 79, 81, 78, 76], bass: [38, 33], chord: [D, A] },

@@ -51,15 +51,15 @@ async function openLog() {
 }
 async function openRunes() {
   for (let at = 0; ;) {
-    const keys = Object.keys(save.runes).sort((a, b) => Object.keys(RUNES).indexOf(a) - Object.keys(RUNES).indexOf(b));
+    const keys = Object.keys(save.runes).sort((a, b) => Object.keys(RUNES).indexOf(a) - Object.keys(RUNES).indexOf(b)), tall = Math.min(16, Math.floor(160 / (keys.length + 1)));
     const frame = () => {
       page("MY RUNES")();
-      keys.forEach((key, i) => { const { step } = save.runes[key]; for (let n = 0; n < 4; n++) rect(118 + n * 14, 39 + i * 16, 10, 6, n <= step ? step === 3 ? GOLD : "#3ce0a0" : "#39415f"); });
+      keys.forEach((key, i) => { const { step } = save.runes[key]; for (let n = 0; n < 4; n++) rect(118 + n * 14, 39 + i * tall, 10, 6, n <= step ? step === 3 ? GOLD : "#3ce0a0" : "#39415f"); });
       if (!keys.length) return centered("None yet. See the old man.", 90, DIM);
       const key = keys[front().at], lines = key ? wrap(RUNES[key].reveal[0].slice(key === "CALL" ? 3 : wordOf(key).length + 2)) : ["Pick one to hear it. When all", "four bars are gold, you know", "it as one sound."];
       lines.forEach((line, i) => centered(line, 200 + i * 11, DIM));
     };
-    at = await choose([...keys.map(key => ({ label: wordOf(key) })), { label: "BACK" }], { x: 34, y: 38, tall: 16, wide: 210, back: true, start: at, frame });
+    at = await choose([...keys.map(key => ({ label: wordOf(key) })), { label: "BACK" }], { x: 34, y: 38, tall, wide: 210, back: true, start: at, frame });
     if (at < 0 || at === keys.length) return;
     hear(wordOf(keys[at]), GAPS[save.runes[keys[at]].step]);
   }

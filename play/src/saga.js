@@ -1,4 +1,4 @@
-// Chapter One, Midgard (40 meters): the words, the stages, and what everyone says. Chapter Two is in saga2.js, and DESIGN.md has the other seven worlds.
+// Chapter One, Midgard (40 meters): the words, the stages, and what everyone says. Chapter Two is in saga2.js, Chapter Three in saga3.js, and DESIGN.md has the other six worlds.
 const RUNES = {
   CQ: { lesson: 1, page: "cq", gaps: [15, 9, 5, 3], short: "strike", effect: "Call out. Hits hardest.",
     reveal: ["CQ. Say it out loud: seek you.", "It means: is anybody out there?"], power: "In battle, CQ is your strongest strike." },
@@ -79,10 +79,10 @@ const TALK = {
     await say("ELMER", "This mast is thirty feet. YAGIDRASIL is nine hundred. She used to carry nine worlds, one for every band, until somebody cut her feedline.");
     await say("ELMER", "Cross the Bifrost. Find her. Mend her. Then call again, and we'll see who's out there.");
   },
-  async FIRE() {
-    await say("", "You sit by the fire. Your signal comes back up to full strength.");
+  async FIRE(rest = "You sit by the fire. Your signal comes back up to full strength.", stir = "Out in the dark, something starts to crackle again. Good practice.") {
+    await say("", rest);
     save.hp = most();
-    if (reached("bridge") && save.beaten.length) { save.beaten = []; await say("", "Out in the dark, something starts to crackle again. Good practice."); }
+    if (reached("bridge") && save.beaten.length) { save.beaten = []; await say("", stir); }
     store();
   },
   async HEIMDALL() {
@@ -268,18 +268,19 @@ async function finale() {
 
 const CHAPTERS = [
   { title: "ONE", words: ["CQ", "QRL", "QRS", "SOS"], moral: ["Somebody had to", "call first."], open: "40 METERS OPEN. 8 BANDS TO GO.", next: ["Chapter Two is open:", "put your ear to the tree."] },
-  { title: "TWO", words: ["RST", "NUM", "5NN", "DE"], moral: ["Now they know", "who's calling."], open: "30 METERS OPEN. 7 BANDS TO GO.", next: ["Next, Chapter Three:", "CPY, or Did You Get That?"] },
+  { title: "TWO", words: ["RST", "NUM", "5NN", "DE"], moral: ["Now they know", "who's calling."], also: () => `and ${wordOf("CALL")}, your own name`, open: "30 METERS OPEN. 7 BANDS TO GO.", next: ["Chapter Three is open:", "put your ear to the tree."] },
+  { title: "THREE", words: ["CPY", "TNX", "FER"], moral: ["And now you know", "they heard you."], also: () => "and write down who it's FER", open: "17 METERS OPEN. 6 BANDS TO GO.", next: ["Next, Chapter Four:", "QTH, or Home Sweet Home"] },
 ];
 async function ending(chapter) {
-  const { title, words, moral, open, next } = CHAPTERS[chapter - 1];
+  const { title, words, moral, open, next, also } = CHAPTERS[chapter - 1];
   const card = push({ next: true,
     draw(t) {
       sky(t, 1, 240);
       centered(`END OF CHAPTER ${title}`, 34, GOLD);
       moral.forEach((line, i) => centered(line, 58 + i * 16, PAPER, 1.5));
       centered("You can hear and send", 104, PAPER);
-      words.forEach((key, i) => centered(wordOf(key), 120, ORANGE, 2, 40 + i * 58));
-      if (chapter > 1) centered(`and ${wordOf("CALL")}, your own name`, 142, PAPER);
+      words.forEach((key, i) => centered(wordOf(key), 120, ORANGE, 2, W / 2 + (i - (words.length - 1) / 2) * 58));
+      if (also) centered(also(), 142, PAPER);
       centered(open, 160, DIM);
       next.forEach((line, i) => centered(line, 180 + i * 12, PAPER));
       centered("Learn along at", 210, DIM); centered("morsemagic.github.io", 221, GOLD);
