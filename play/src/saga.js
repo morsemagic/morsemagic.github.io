@@ -1,4 +1,4 @@
-// The story: the words, the stages, and what everyone says. Chapter One, Midgard (40 meters). See DESIGN.md for the other eight worlds.
+// Chapter One, Midgard (40 meters): the words, the stages, and what everyone says. Chapter Two is in saga2.js, and DESIGN.md has the other seven worlds.
 const RUNES = {
   CQ: { lesson: 1, page: "cq", gaps: [15, 9, 5, 3], short: "strike", effect: "Call out. Hits hardest.",
     reveal: ["CQ. Say it out loud: seek you.", "It means: is anybody out there?"], power: "In battle, CQ is your strongest strike." },
@@ -20,8 +20,8 @@ const STAGES = [
   { name: "grove", at: [27, 14], words: 2, goal: "Find YAGIDRASIL", target: () => spot("q") },
   { name: "shore", at: [44, 17], words: 3, goal: "Follow the path south", target: () => spot("a") },
   { name: "mend", at: [48, 29], words: 4, goal: "Return to YAGIDRASIL", target: () => ({ x: 44, y: 7 }) },
-  { name: "spring", at: [44, 8], words: 4, goal: "Midgard is on the air!", target: null },
-];
+  { name: "spring", at: [44, 8], words: 4, goal: "Listen at YAGIDRASIL", target: () => ({ x: 44, y: 7 }) },
+].map(stage => ({ ...stage, realm: "midgard" }));
 const stageOf = name => STAGES.findIndex(stage => stage.name === name);
 const reached = name => save.stage >= stageOf(name);
 const advance = name => { save.stage = Math.max(save.stage, stageOf(name)); store(); };
@@ -32,7 +32,7 @@ const mustWin = async kind => { while (!await battle(kind)) await say("DIT", "Kr
 const TALK = {
   async ELMER() {
     const who = "ELMER";
-    if (reached("spring")) return say(who, "Hear that? That's a band with people on it. Eight more to go, friend. No hurry. I've got nothing but time.");
+    if (reached("spring")) return say(who, reached("hush") ? "Took the short way. You go on. I'll be up there before you are." : "Hear that? That's a band with people on it. Eight more to go, friend. When you're ready, put your ear to the tree.");
     if (reached("mend")) return TALK.TREE();
     if (reached("bridge")) {
       await say(who, "East, over the bridge. Mind HEIMDALL. He's touchy about manners.");
@@ -150,7 +150,7 @@ const TALK = {
   },
   async ARNE() { return say("ARNE", reached("spring") ? "Worked three islands before breakfast. She says that's not an excuse." : "Go on, the tree's waiting. I'm not going anywhere. She's made that clear."); },
   async TREE() {
-    if (reached("spring")) return say("", "YAGIDRASIL hums. If you put your ear to the bark, you can hear people.");
+    if (reached("spring")) return climb();
     if (!reached("mend")) {
       await say("", "YAGIDRASIL, the World Antenna. Nine hundred feet, and cold as iron.");
       return say("", reached("shore") ? "The acorn fits. But the feedline is gone, torn off clean." : "The feedline is cut. There's a hole where an insulator should be, about the size of an acorn.");
@@ -168,6 +168,8 @@ const TALK = {
   async GUNNAR() { return say("GUNNAR", reached("spring") ? "I opened the manual. Did you know this thing has a second button?" : "Forty winters I've had this rig. Never once opened the manual."); },
   async LEIF() { return say("LEIF", reached("spring") ? "I talked to a kid across the sea! He has a dog too!" : "Is it true you could talk to someone across the whole world? Just with beeps?"); },
 };
+
+REALMS.midgard.talk = TALK;
 
 /** Sending a word in the world, outside a fight. It waits until you get it, with help. */
 async function call(word, note) {
@@ -230,7 +232,7 @@ async function finale() {
   night.near = now();
   await caption("Wait.", 1.6);
   for (let tries = 1, volume = 0.13; ; tries++) {
-    const words = Object.keys(RUNES), listen = () => hear("QRS", 9, { volume });
+    const words = CHAPTERS[0].words, listen = () => hear("QRS", 9, { volume });
     let answer;
     if (tries <= 3) answer = (await takeDown(listen, "Someone's there! Copy it.")).typed;
     else { listen(); answer = words[await choose(words.map(label => ({ label })), { head: "Which one is it?", cols: 2, wide: 118, again: listen })]; }      // nobody gets stuck here
@@ -260,20 +262,26 @@ async function finale() {
   save.beaten = [];
   await say(who, "That's forty meters open. Midgard's on the air.");
   await say(who, "Eight bands to go. Next time, somebody's going to ask who you are. You'll want a word for that.");
-  await ending();
+  await ending(1);
   await showCode("DONE");
 }
 
-async function ending() {
+const CHAPTERS = [
+  { title: "ONE", words: ["CQ", "QRL", "QRS", "SOS"], moral: ["Somebody had to", "call first."], open: "40 METERS OPEN. 8 BANDS TO GO.", next: ["Chapter Two is open:", "put your ear to the tree."] },
+  { title: "TWO", words: ["RST", "NUM", "5NN", "DE"], moral: ["Now they know", "who's calling."], open: "30 METERS OPEN. 7 BANDS TO GO.", next: ["Next, Chapter Three:", "CPY, or Did You Get That?"] },
+];
+async function ending(chapter) {
+  const { title, words, moral, open, next } = CHAPTERS[chapter - 1];
   const card = push({ next: true,
     draw(t) {
       sky(t, 1, 240);
-      centered("END OF CHAPTER ONE", 34, GOLD);
-      centered("Somebody had to", 60, PAPER, 1.5); centered("call first.", 76, PAPER, 1.5);
-      centered("You can hear and send", 108, PAPER);
-      Object.keys(RUNES).forEach((word, i) => centered(word, 124, ORANGE, 2, 40 + i * 58));
-      centered("40 METERS OPEN. 8 BANDS TO GO.", 156, DIM);
-      centered("Chapter Two: DE, or", 178, PAPER); centered("Who Am I Anyway?", 190, PAPER);
+      centered(`END OF CHAPTER ${title}`, 34, GOLD);
+      moral.forEach((line, i) => centered(line, 58 + i * 16, PAPER, 1.5));
+      centered("You can hear and send", 104, PAPER);
+      words.forEach((key, i) => centered(wordOf(key), 120, ORANGE, 2, 40 + i * 58));
+      if (chapter > 1) centered(`and ${wordOf("CALL")}, your own name`, 142, PAPER);
+      centered(open, 160, DIM);
+      next.forEach((line, i) => centered(line, 180 + i * 12, PAPER));
       centered("Learn along at", 210, DIM); centered("morsemagic.github.io", 221, GOLD);
     },
     press(action) { if (action === "ok" || action === "back") { drop(card); card.done(); } }, tap() { this.press("ok"); },

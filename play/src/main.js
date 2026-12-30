@@ -18,31 +18,50 @@ const SETTINGS = [
   { label: () => `MUSIC: ${["OFF", "SOFT", "ON"][save.music]}`, turn: () => save.music = (save.music + 2) % 3 },
   { label: () => `OLD TV LINES: ${save.lines ? "ON" : "OFF"}`, turn: () => { save.lines = !save.lines; tv(); } },
 ];
+/** Only once you have one. People get new call signs, and people mistype them. */
+const renaming = { label: () => `CALL SIGN: ${save.call}`, turn: async () => { save.call = await enterCall(save.call) || save.call; } };
 const tv = () => document.body.classList.toggle("lines", save.lines);
 const page = title => () => { rect(0, 0, W, H, INK); box(6, 6, W - 12, H - 12); centered(title, 20, GOLD); };
 async function openMenu() {
   for (let at = 0; ;) {
-    const options = [{ label: "KEEP PLAYING" }, { label: "MY RUNES" }, { label: "SAVE CODE" }, ...SETTINGS.map(setting => ({ label: setting.label() })), { label: "SAVE AND QUIT" }];
-    at = await choose(options, { x: 34, y: 42, tall: 19, wide: 210, back: true, start: at, frame: () => { page("MENU")(); centered(canSave ? "SAVED IN THIS BROWSER" : "CAN'T SAVE HERE, SORRY", 219, DIM); } });
+    const items = [
+      { label: "KEEP PLAYING" }, { label: "MY RUNES", go: openRunes }, { label: "SAVE CODE", go: () => showCode() },
+      ...(save.log.length ? [{ label: "MY LOG", go: openLog }] : []),
+      ...[...SETTINGS, ...(save.call ? [renaming] : [])].map(setting => ({ label: setting.label(), go: async () => { await setting.turn(); store(); } })),
+      { label: "SAVE AND QUIT", quit: true },
+    ];
+    at = await choose(items, { x: 34, y: 42, tall: Math.min(19, Math.floor(174 / items.length)), wide: 210, back: true, start: at, frame: () => { page("MENU")(); centered(canSave ? "SAVED IN THIS BROWSER" : "CAN'T SAVE HERE, SORRY", 219, DIM); } });
     if (at <= 0) return;
-    if (at === 1) await openRunes();
-    else if (at === 2) await showCode();
-    else if (at < options.length - 1) { SETTINGS[at - 3].turn(); store(); }
+    if (!items[at].quit) await items[at].go();
     else if (!save.stage || await showCode("QUIT")) { store(); quit(); return new Promise(() => {}); }
+  }
+}
+async function openLog() {
+  const pages = Math.ceil(save.log.length / 9);
+  for (let at = 0, n = pages - 1; ;) {
+    const frame = () => {
+      page("MY LOG")();
+      save.log.slice(n * 9, n * 9 + 9).forEach(({ call, rst, who, band }, i) => { const y = 42 + i * 17; text(band, 20, y, DIM); text(call, 56, y, PAPER); text(rst, 126, y, GOLD); text(who, 160, y, DIM); });
+      centered(`${save.log.length} CONTACT${save.log.length > 1 ? "S" : ""}. PAGE ${n + 1} OF ${pages}`, 198, DIM);
+    };
+    at = await choose([{ label: "EARLIER" }, { label: "BACK" }], { cols: 2, x: 60, y: 214, wide: 96, back: true, start: 1, frame });
+    if (at) return;
+    n = (n + pages - 1) % pages;
   }
 }
 async function openRunes() {
   for (let at = 0; ;) {
-    const words = Object.keys(save.runes);
+    const keys = Object.keys(save.runes).sort((a, b) => Object.keys(RUNES).indexOf(a) - Object.keys(RUNES).indexOf(b));
     const frame = () => {
       page("MY RUNES")();
-      words.forEach((word, i) => { const { step } = save.runes[word]; for (let n = 0; n < 4; n++) rect(96 + n * 14, 47 + i * 30, 10, 6, n <= step ? step === 3 ? GOLD : "#3ce0a0" : "#39415f"); text(RUNES[word].reveal[0].slice(word.length + 2).slice(0, 28), 34, 58 + i * 30, DIM); });
-      if (!words.length) centered("None yet. See the old man.", 90, DIM);
-      else { centered("Pick one to hear it. When all", 178, DIM); centered("four bars are gold, you know", 190, DIM); centered("it as one sound.", 202, DIM); }
+      keys.forEach((key, i) => { const { step } = save.runes[key]; for (let n = 0; n < 4; n++) rect(118 + n * 14, 39 + i * 16, 10, 6, n <= step ? step === 3 ? GOLD : "#3ce0a0" : "#39415f"); });
+      if (!keys.length) return centered("None yet. See the old man.", 90, DIM);
+      const key = keys[front().at], lines = key ? wrap(RUNES[key].reveal[0].slice(key === "CALL" ? 3 : wordOf(key).length + 2)) : ["Pick one to hear it. When all", "four bars are gold, you know", "it as one sound."];
+      lines.forEach((line, i) => centered(line, 200 + i * 11, DIM));
     };
-    at = await choose([...words.map(label => ({ label })), { label: "BACK" }], { x: 34, y: 46, tall: 30, wide: 210, back: true, start: at, frame });
-    if (at < 0 || at === words.length) return;
-    hear(words[at], GAPS[save.runes[words[at]].step]);
+    at = await choose([...keys.map(key => ({ label: wordOf(key) })), { label: "BACK" }], { x: 34, y: 38, tall: 16, wide: 210, back: true, start: at, frame });
+    if (at < 0 || at === keys.length) return;
+    hear(wordOf(keys[at]), GAPS[save.runes[keys[at]].step]);
   }
 }
 const dashed = code => `${code.slice(0, 3)}-${code.slice(3)}`;
@@ -110,6 +129,40 @@ async function enterCode(ready = "") {
     } else if (at === PLAY) trouble = "It takes all six.";
   }
 }
+const CALL_SIGN = /^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{3,7}$/;
+/** The player types or picks their own call sign. Resolves with it, or null for back. */
+async function enterCall(ready = "") {
+  const keys = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "←", "OK"], DEL = 36, OK = 37, x = 26, y = 94, wide = 27, tall = 22, cols = 8;
+  let typed = ready, trouble = "", hands = false;
+  const frame = t => {
+    page("YOUR CALL SIGN")();
+    const left = W / 2 - 84;
+    for (let i = 0; i < 7; i++) { rect(left + i * 24, 58, 20, 2, i === typed.length && Math.sin(t * 6) > 0 ? GOLD : DIM); if (typed[i]) text(typed[i], left + i * 24, 34, "#ffffff", 2.5); }
+    centered(trouble || (touching ? "Tap it, then OK." : "Type it, then press ENTER."), 70, trouble ? GOLD : DIM);
+    centered("It stays in this browser.", 212, DIM);
+    keys.forEach((key, i) => rect(x - 9 + i % cols * wide, y - 6 + Math.floor(i / cols) * tall, 24, 19, key === "OK" ? "#2c6b57" : key === "←" ? "#39415f" : "#1b2650"));
+  };
+  const keyed = (key, pasted) => { if (pasted) return -1; const i = key === "Backspace" ? DEL : key.length === 1 ? keys.indexOf(key.toUpperCase()) : -1; hands = i >= 0; return i; };
+  for (let at = ready ? OK : 0; ;) {
+    at = await choose(keys.map(label => ({ label })), { x, y, wide, tall, cols, start: at, back: true, frame, keyed });
+    if (at < 0) return null;
+    trouble = "";
+    if (at === DEL) typed = typed.slice(0, -1);
+    else if (at < DEL) typed = (typed + keys[at]).slice(0, 7);
+    else if (CALL_SIGN.test(typed)) return typed;
+    else trouble = "Letters and a number, please.";
+    if (hands) at = OK;                                                          // after typing, Enter should finish it
+    hands = false;
+  }
+}
+/** Your own call sign, or a new one if you haven't got one. */
+async function nameYourself() {
+  for (;;) {
+    if (await choose([{ label: "I HAVE A CALL SIGN" }, { label: "I HAVEN'T GOT ONE YET" }], { head: "Who are you?", wide: 220 })) return "Q2NEW";
+    const mine = await enterCall();
+    if (mine) return mine;
+  }
+}
 /** Back to the title. A lesson or battle you were in the middle of is dropped, and starts over when you continue. */
 function quit() {
   keyer.word = null;
@@ -123,9 +176,9 @@ function quit() {
 }
 /** Under the screen: the video lesson that goes with the last word you learned. */
 function linkLesson() {
-  const word = Object.keys(save.runes).at(-1), link = document.getElementById("lesson");
-  link.href = word ? `https://morsemagic.github.io/lessons/${RUNES[word].page}/` : "https://morsemagic.github.io/";
-  link.textContent = word ? `Watch lesson ${RUNES[word].lesson}: ${word}` : "Watch the video lessons";
+  const word = Object.keys(save.runes).at(-1), rune = RUNES[word], link = document.getElementById("lesson");
+  link.href = rune ? `https://morsemagic.github.io/lessons/${rune.page}/` : "https://morsemagic.github.io/";
+  link.textContent = !rune ? "Watch the video lessons" : `Watch${rune.lesson ? ` lesson ${rune.lesson}` : ""}: ${rune.title ?? word}`;
 }
 
 async function title() {
@@ -174,9 +227,11 @@ async function title() {
   enter();
 }
 function enter() {
+  visit(save.realm);
   push(world);
-  play(reached("spring") ? "thaw" : "road");
+  play(realm.song());
   store();
+  if (save.runes.CALL && !save.call) script(async () => { await say("", "A code brings back your story, but it can't hold your name."); save.call = await nameYourself(); });
 }
 
 // ---- Keys, mouse and touch. While you're sending, everything goes to your key.

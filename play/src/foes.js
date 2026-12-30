@@ -1,6 +1,6 @@
 // The four foes of Midgard. Each is drawn fresh every frame, and moves when it makes a sound.
 const FOES = {
-  static: { name: "STATIC", hp: 7, hits: 1, surprise: 0.35, intro: "STATIC crackles out of the snow!",
+  static: { name: "STATIC", hp: 7, hits: 1, surprise: 0.35, ends: "fades to a hiss.", intro: "STATIC crackles out of the snow!",
     draw(cx, cy, t, loud) {
       const r = dice(Math.floor(t * 9) + 3);
       for (let i = 0; i < 9; i++) {
@@ -12,7 +12,7 @@ const FOES = {
       for (const s of [-1, 1]) { rect(cx + s * 8 - 3, cy - 6, 6, 7, "#ffffff"); rect(cx + s * 8 - 1, cy - 4, 3, 4, INK); }
       rect(cx - 6, cy + 6, 12, loud ? 7 : 2, INK);
     } },
-  lid: { name: "LID", hp: 9, hits: 1, surprise: 0.4, intro: "A LID clatters up! All send, no listen.",
+  lid: { name: "LID", hp: 9, hits: 1, surprise: 0.4, ends: "slinks off to listen for once.", intro: "A LID clatters up! All send, no listen.",
     draw(cx, cy, t, loud) {
       const hop = loud ? 0 : Math.abs(Math.sin(t * 3)) * 2 | 0, up = loud ? 12 : 1;
       cy += 8 - hop;

@@ -37,15 +37,18 @@ function wake() {
 // ---- The Morse tone. The pictures follow `tone`, so light and sound always agree.
 const tone = { on: false, word: "", gap: 3, marks: [], lit: 0, since: -1, stop: null };
 
+/** How strong a fading signal is at a moment, 0.4 to 1. Hams call it QSB. It never fades so far that you can't hear it. */
+const strength = seconds => 0.4 + 0.6 * Math.cos(seconds * 1.9) ** 2;
 /** Schedules a word on any audio clock. Also used by the test that measures real samples. */
-function schedule(ctx, target, marks, begin, pitch, volume = 0.4) {
+function schedule(ctx, target, marks, begin, pitch, volume = 0.4, fade = false) {
   const osc = ctx.createOscillator(), key = ctx.createGain(), soft = 0.005;
   osc.frequency.value = pitch;
   key.gain.value = 0;
   for (const { start, end } of marks) {
+    const level = volume * (fade ? strength(start) : 1);
     key.gain.setValueAtTime(0, begin + start);
-    key.gain.linearRampToValueAtTime(volume, begin + start + soft);
-    key.gain.setValueAtTime(volume, begin + end - soft);
+    key.gain.linearRampToValueAtTime(level, begin + start + soft);
+    key.gain.setValueAtTime(level, begin + end - soft);
     key.gain.linearRampToValueAtTime(0, begin + end);
   }
   osc.connect(key).connect(target);
@@ -54,11 +57,11 @@ function schedule(ctx, target, marks, begin, pitch, volume = 0.4) {
 }
 
 /** Sends a word to the player. Resolves true at the end, false if something cut it short. */
-function hear(word, gap = 3, { wpm = 15, volume = 0.4 } = {}) {
+function hear(word, gap = 3, { wpm = 15, volume = 0.4, fade = false } = {}) {
   hush();
   wake();
   const { marks, length } = timeline(word, gap, 1.2 / wpm), lead = 0.12;
-  const osc = RATE === 1 ? schedule(sound.ctx, sound.main, marks, sound.ctx.currentTime + lead, save.pitch, volume) : null;
+  const osc = RATE === 1 ? schedule(sound.ctx, sound.main, marks, sound.ctx.currentTime + lead, save.pitch, volume, fade) : null;
   return new Promise(done => {
     Object.assign(tone, { on: true, word, gap, marks, lit: 0, since: -1, begin: now() + lead + (sound.ctx.outputLatency || 0), length });
     tone.stop = finished => {
@@ -140,6 +143,7 @@ function crash(target, at, length, volume, pitch) {
   source.stop(at + length);
 }
 const EFFECTS = {
+  chalk: t => crash(sound.main, t, 0.03, 0.12, 5200),
   talk: t => pluck(sound.main, sound.full, 57, t, 0.025, 0.025),
   move: t => pluck(sound.main, sound.full, 72, t, 0.04, 0.05),
   ok: t => { pluck(sound.main, sound.full, 72, t, 0.05, 0.06); pluck(sound.main, sound.full, 79, t + 0.05, 0.07, 0.06); },
@@ -162,7 +166,7 @@ function sfx(name) {
   EFFECTS[name](sound.ctx.currentTime + 0.01);
 }
 
-// ---- Music. Every tune's rhythm is a word in Morse. CQ and SOS are each 27 dits long, so with a rest they fill two bars of sixteenths exactly.
+// ---- Music. Every tune's rhythm is a word in Morse. CQ and SOS are each 27 dits long, so with a rest they fill two bars of sixteenths.
 const riff = (word, notes) => timeline(word, 3, 1).marks.map(({ start, end }, i) => ({ at: start, len: end - start, midi: notes[i] }));
 const pulse = (roots, pattern = [0, 0, 7, 0, 0, 7, 12, 7]) =>
   roots.flatMap((root, bar) => pattern.map((up, i) => ({ at: bar * 16 + i * 2, len: 1.7, midi: root + up })));
@@ -185,6 +189,16 @@ const SONGS = {
     { word: "SOS", lead: [74, 74, 74, 82, 81, 77, 76, 76, 76], bass: [34, 33], chord: [Bb, A] },
     { word: "SOS", lead: [77, 77, 77, 81, 79, 76, 77, 77, 77], bass: [41, 36], chord: [F, C] },
     { word: "SOS", lead: [79, 79, 79, 77, 76, 74, 73, 73, 73], bass: [43, 33], chord: [Gm, A] }] },
+  alfheim: { step: 0.115, drums: "k.......h.......", phrases: [      // the quiet band: DE DE, from, from
+    { word: "DE DE", lead: [76, 74, 72, 69, 76, 79, 77, 76], bass: [33, 41], chord: [Am, F] },
+    { word: "DE DE", lead: [74, 72, 71, 67, 74, 77, 76, 74], bass: [43, 36], chord: [G, C] },
+    { word: "DE DE", lead: [72, 74, 76, 72, 81, 79, 77, 76], bass: [41, 36], chord: [F, C] },
+    { word: "DE DE", lead: [74, 72, 71, 74, 72, 71, 69, 69], bass: [43, 33], chord: [G, Am] }] },
+  slim: { step: 0.086, drums: beat, phrases: [         // the pirate gives everybody a 5NN
+    { word: "5NN", lead: [74, 75, 74, 73, 74, 77, 74, 69, 70], bass: [38, 38], chord: [Dm, Dm] },
+    { word: "5NN", lead: [74, 75, 74, 73, 74, 79, 77, 76, 73], bass: [34, 33], chord: [Bb, A] },
+    { word: "5NN", lead: [77, 78, 77, 76, 77, 81, 77, 72, 74], bass: [41, 36], chord: [F, C] },
+    { word: "5NN", lead: [79, 77, 76, 74, 73, 74, 76, 73, 69], bass: [43, 33], chord: [Gm, A] }] },
   thaw: { step: 0.105, drums: light, phrases: [       // the road song again, in a major key
     { word: "CQ", lead: [69, 74, 76, 74, 78, 76, 74, 76], bass: [38, 43], chord: [D, G] },
     { word: "CQ", lead: [69, 74, 76, 78, 79, 81, 78, 76], bass: [38, 33], chord: [D, A] },

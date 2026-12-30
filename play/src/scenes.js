@@ -17,12 +17,17 @@ function wrap(words, wide = LINE) {
   return lines;
 }
 const panel = name => { box(0, PANEL, W, 72); if (name) { const w = name.length * 8 + 12; rect(10, PANEL - 5, w, 12, PAPER); text(name, 16, PANEL - 3, INK); } };
+/** In Alfheim nobody speaks. They hold up a slate. */
+const slate = name => { rect(0, PANEL, W, 72, INK); rect(2, PANEL + 1, W - 4, 70, "#8a5a34"); rect(2, PANEL + 1, W - 4, 2, "#b98552"); rect(7, PANEL + 6, W - 14, 60, "#22332f"); const w = name.length * 8 + 12; rect(10, PANEL - 5, w, 12, "#b98552"); text(name, 16, PANEL - 3, INK); };
+const LOUD = ["DIT", "DAH", "SLIM"];                                             // the only ones who make a sound there
+const hushes = who => realm.hush && who && !LOUD.includes(who);
+const board = who => (hushes(who) ? slate : panel)(who);
 const rows = (lines, color = PAPER) => lines.forEach((words, i) => text(words, 16, PANEL + 10 + i * 15, color));
 const aloud = words => { document.getElementById("aloud").textContent = words; };                       // for screen readers
 
 /** Someone speaks. Resolves when the player has read it. Nobody's name means the storyteller. */
 function say(who, words, { fast = false } = {}) {
-  const lines = wrap(words);
+  const lines = wrap(words), hushed = hushes(who);
   aloud(who ? `${who}: ${words}` : words);
   return new Promise(done => {
     let page = 0, shown = 0, last = now(), blip = 0;
@@ -33,8 +38,8 @@ function say(who, words, { fast = false } = {}) {
         const was = Math.floor(shown);
         shown = Math.min(size(), shown + (now() - last) * (fast ? 260 : 48));
         last = now();
-        if (Math.floor(shown) > was && t - blip > 0.07) { sfx("talk"); blip = t; }
-        panel(who);
+        if (Math.floor(shown) > was && t - blip > 0.07) { sfx(hushed ? "chalk" : "talk"); blip = t; }
+        board(who);
         let left = Math.floor(shown);
         rows(current().map(row => { const part = row.slice(0, Math.max(0, left)); left -= row.length; return part; }));
         if (shown >= size() && Math.sin(t * 6) > -0.3) text("▼", W - 18, PANEL + 58, GOLD);
@@ -89,50 +94,65 @@ function choose(options, { head = "", cols = 1, x = 28, y = PANEL + 8 + (head ? 
   });
 }
 
+/** On a tablet the keyboard is drawn over the picture. A phone has it on the console (deck.js). */
+const KEY = { wide: 24.4, tall: 23, left: 6, top: () => 235 - padRows().length * 23 };
 /**
  * They send, and you log it, the way people do on a park or a summit: typing while it's still coming in. listen plays it, and ? plays it again.
  * _ stands for a letter you missed. Resolves with what you typed, and how many times you asked again.
+ * boxes turns the line into a form, such as CALL and RST. Then typed is a list, listen gets the number of the box you asked about, and filled is what's in them already.
  */
-function takeDown(listen, ask = "Log what you hear.") {
-  aloud(ask);
+function takeDown(listen, ask = "Log what you hear.", { boxes = null, filled = null } = {}) {
+  aloud(boxes ? `${ask} ${boxes.join(", ")}` : ask);
   return new Promise(done => {
-    let typed = "", again = 0, pad = false, empty = 0;
-    const wide = 24.4, tall = 23, left = 6, top = 166;
+    const typed = filled ? [...filled] : (boxes ?? [""]).map(() => ""), most = boxes ? [8, 3] : [8], places = boxes ? [[14, 146], [170, 72]] : [[26, 204]];
+    let again = 0, pad = false, empty = 0;
+    const blank = () => typed.findIndex(words => !words.replace(/_+$/, "")), ready = () => blank() < 0;
     const scene = push({
-      copying: true,
+      copying: true, boxes, typed, at: Math.max(0, blank()),
       draw(t) {
         pad = touching && !deck.on();
-        const scale = pad ? 2 : 3, y = pad ? 146 : 191, x = W / 2 - typed.length * 4 * scale;
-        if (pad) box(0, 126, W, 112); else panel();
-        text(!typed && now() < empty ? "Nothing yet. _ is a gap." : ask, 16, pad ? 131 : PANEL + 8, GOLD);
-        rect(26, y - 4, 204, 7 * scale + 8, DIM); rect(27, y - 3, 202, 7 * scale + 6, "#05080f");                  // the entry in your log
-        text(typed, x, y, "#ffffff", scale);
-        if (Math.sin(t * 6) > 0) rect(x + typed.length * 8 * scale + 1, y, 2, 7 * scale, GOLD);
-        if (!pad) return text(touching ? "? plays it again. _ is a gap" : "? hear it again  ENTER done", 16, PANEL + 57, DIM);
-        PAD.forEach((keys, row) => [...keys].forEach((key, col) => {
-          const word = "<?!".includes(key), kx = left + col * wide, ky = top + row * tall;
-          rect(kx, ky, wide - 2, tall - 2, key === "!" ? "#2c6b57" : word ? "#39415f" : "#1b2650");
-          centered({ "<": "←", "!": "OK" }[key] ?? key, ky + 7, PAPER, 1, kx + wide / 2 - 1);
+        const scale = pad || boxes ? 2 : 3, top = KEY.top(), y = pad ? top - 20 : boxes ? 201 : 191;
+        if (pad) box(0, top - 40, W, 278 - top); else panel();
+        text(now() < empty && !ready() ? boxes ? "Every box needs something." : "Nothing yet. _ is a gap." : ask, 16, pad ? top - 35 : PANEL + 8, GOLD);
+        places.forEach(([left, wide], i) => {
+          const on = i === this.at, x = left + wide / 2 - typed[i].length * 4 * scale;
+          rect(left, y - 4, wide, 7 * scale + 8, on || !boxes ? DIM : "#39415f"); rect(left + 1, y - 3, wide - 2, 7 * scale + 6, "#05080f");       // the entry in your log
+          if (boxes && pad && !typed[i]) text(boxes[i], left + 6, y + 3, "#39415f");
+          text(typed[i], x, y, "#ffffff", scale);
+          if (on && Math.sin(t * 6) > 0) rect(x + typed[i].length * 8 * scale + 1, y, 2, 7 * scale, GOLD);
+        });
+        if (boxes && !pad) places.forEach(([left], i) => text(boxes[i], left, y - 13, i === this.at ? PAPER : DIM));
+        if (!pad) return text(touching ? boxes ? "Tap a box. ? plays it again" : "? plays it again. _ is a gap" : !boxes || ready() ? "? hear it again  ENTER done" : "? again  SPACE next  _ gap", 16, PANEL + 57, DIM);
+        padRows().forEach((keys, row) => [...keys].forEach((key, col) => {
+          const word = "<?!".includes(key), kx = KEY.left + col * KEY.wide, ky = top + row * KEY.tall;
+          rect(kx, ky, KEY.wide - 2, KEY.tall - 2, key === "!" ? "#2c6b57" : word ? "#39415f" : "#1b2650");
+          centered({ "<": "←", "!": "OK" }[key] ?? key, ky + 7, PAPER, 1, kx + KEY.wide / 2 - 1);
         }));
       },
       type(key) {
-        if (key === "Backspace") typed = typed.slice(0, -1);
-        else if (key === "?" || key === "/") { again++; listen(); }
-        else if (/^[a-z0-9_ ]$/i.test(key)) typed = (typed + key.toUpperCase().replace(" ", "_")).slice(0, 8);
+        const i = this.at;
+        if (key === "Backspace") { if (typed[i]) typed[i] = typed[i].slice(0, -1); else this.at = Math.max(0, i - 1); }
+        else if (key === "?" || key === "/") { again++; listen(boxes ? i : undefined); }
+        else if (boxes && (key === " " || key === "Tab")) { if (typed[i] || key === "Tab") this.at = (i + 1) % boxes.length; }
+        else if (key === "-" || /^[a-z0-9_ ]$/i.test(key)) typed[i] = (typed[i] + key.toUpperCase().replace(/[ -]/, "_")).slice(0, most[i]);
         else return false;
         return true;
       },
       press(action) {
+        if (boxes && (action === "left" || action === "right")) this.at = (this.at + 1) % boxes.length;
         if (action !== "ok") return;
-        const said = typed.replace(/_+$/, "");
-        if (!said) { empty = now() + 2; return; }
+        if (!ready()) { if (this.at === blank()) empty = now() + 2; else this.at = blank(); return; }
         hush();
         drop(scene);
-        done({ typed: said, again });
+        const said = typed.map(words => words.replace(/_+$/, ""));
+        done({ typed: boxes ? said : said[0], again });
       },
       tap(x, y) {
-        const key = pad && PAD[Math.floor((y - top) / tall)]?.[Math.floor((x - left) / wide)];
-        if (key === "!") this.press("ok"); else if (key) this.type(key === "<" ? "Backspace" : key);
+        const i = places.findIndex(([left, wide]) => x >= left && x < left + wide);
+        if (!pad) { if (y > 184 && i >= 0) this.at = i; return; }
+        const top = KEY.top(), key = padRows()[Math.floor((y - top) / KEY.tall)]?.[Math.floor((x - KEY.left) / KEY.wide)];
+        if (y < top) { if (y > top - 28 && i >= 0) this.at = i; }
+        else if (key === "!") this.press("ok"); else if (key) this.type(key === "<" ? "Backspace" : key);
       },
     });
     listen();
@@ -171,16 +191,38 @@ const coach = ({ hint, heard }) => hint === "few" ? "Too short. Send it all in o
 /** Which marks to light: yours while you send, the tone's while you listen. */
 const lights = scene => scene.frozen ?? (keyer.word && keyer.marks.length ? keyer.progress() : Array(tone.lit).fill("on"));
 
+/** Where lessons happen: under the village mast, or in a clearing in Alfheim. */
+function classroom(t) {
+  if (realm.hush) glade(t, 146);
+  else { sky(t, 0.8, 150); hills(140, "#1b2650", 2); rect(0, 146, W, 94, "#d3dfef"); rect(0, 146, W, 2, "#ffffff"); }
+}
+/** After every third miss: a rest, and a way to change keys or stop for now. */
+async function breather() { if (await choose([{ label: "TRY AGAIN" }, { label: "MENU" }], { head: "Take your time." })) await openMenu(); }
+/** Hear it, then send it, until it's right. Nobody is waved through, and nobody is hurried. */
+const drillOn = (scene, caption) => async (what, gap, ask) => {
+  for (let tries = 1; ; tries++) {
+    scene.frozen = null;
+    caption("Listen.");
+    await hear(what, gap);
+    const verdict = await send(what, gap, ask);
+    if (verdict.right) { scene.frozen = marksOf(what).map(() => "on"); return; }
+    scene.frozen = keyer.progress();
+    sfx("fizzle");
+    caption(coach(verdict));
+    await wait(2);
+    if (tries % 3 === 0) { caption(""); await breather(); }
+  }
+};
+const listOf = letters => letters.length === 1 ? letters[0] : `${letters.slice(0, -1).join(", ")} and ${letters.at(-1)}`;
+
 // ---- A lesson, in the order the videos teach it: hear it, see it, learn the new letters, then close the gaps.
-async function breather() { if (await choose([{ label: "TRY AGAIN" }, { label: "MENU" }], { head: "Take your time." })) await openMenu(); }        // after every third miss: a rest, and a way to change keys or stop for now
-async function lesson(word, teacher) {
-  const rune = RUNES[word], tune = music.name;
+async function lesson(key, teacher) {
+  const rune = RUNES[key], word = wordOf(key), tune = music.name;
   play(null);
   const scene = push({
     word, show: false, gap: 3, eased: 3, gold: false, spark: 0, caption: "", frozen: null,
     draw(t) {
-      sky(t, 0.8, 150);
-      hills(140, "#1b2650", 2); rect(0, 146, W, 94, "#d3dfef"); rect(0, 146, W, 2, "#ffffff");
+      classroom(t);
       rect(126, 26, 4, 122, "#5b3d28"); rect(126, 26, 1, 122, "#7d583c"); rect(88, 52, 80, 2, "#8e98b4"); rect(100, 38, 56, 2, "#8e98b4");
       const last = tone.marks[tone.lit - 1], sounding = tone.since >= 0, own = keyer.held.size > 0;
       waves(127, 30, sounding ? tone.since : -1);
@@ -192,27 +234,13 @@ async function lesson(word, teacher) {
         stones(this.word, 100 + shake, { gap: this.eased, states: lights(this), gold: this.gold });
         if (this.spark > now()) for (let i = 0; i < 16; i++) { const k = 1 - (this.spark - now()) / 0.4; rect(W / 2 + Math.cos(i * 1.7) * k * 90, 118 + Math.sin(i * 2.3) * k * 34, 2, 2, i % 2 ? "#ffffff" : GOLD); }
       }
-      panel(this.caption && !keyer.word && teacher);
+      board(this.caption && !keyer.word && teacher);
       rows(wrap(this.caption));
     },
     press() {}, tap() {},
   });
   const caption = words => { scene.caption = words; aloud(words); };
-  /** Hear it, then send it, until it's right. Nobody is waved through, and nobody is hurried. */
-  const drill = async (what, gap, ask) => {
-    for (let tries = 1; ; tries++) {
-      scene.frozen = null;
-      caption("Listen.");
-      await hear(what, gap);
-      const verdict = await send(what, gap, ask);
-      if (verdict.right) { scene.frozen = marksOf(what).map(() => "on"); return; }
-      scene.frozen = keyer.progress();
-      sfx("fizzle");
-      caption(coach(verdict));
-      await wait(2);
-      if (tries % 3 === 0) { caption(""); await breather(); }
-    }
-  };
+  const drill = drillOn(scene, caption);
 
   caption("Listen. Don't count. Just let it ring.");
   await wait(1.4);
@@ -223,10 +251,11 @@ async function lesson(word, teacher) {
   await wait(0.5);
   scene.show = true;
   tone.lit = 0;
-  for (const words of rune.reveal) await say(teacher, words);
-  const fresh = [...new Set(word)].filter(letter => !Object.keys(save.runes).join("").includes(letter));
+  for (const words of rune.reveal) await say(teacher, words.replace("*", word));
+  const fresh = newLetters(key, save.runes);
   let known = false;
-  await say(teacher, fresh.length === 1 ? `The new sound is ${fresh[0]}. Do you know it already?` : `The new sounds are ${fresh.slice(0, -1).join(", ")} and ${fresh.at(-1)}. Do you know them already?`);
+  await say(teacher, !fresh.length ? "You've met every sound in it. Do you know it as one word already?" : `The new sound${fresh.length > 1 ? "s are" : " is"} ${listOf(fresh)}. Do you know ${fresh.length > 1 ? "them" : "it"} already?`);
+  scene.caption = "";
   known = await choose([{ label: "TEACH ME" }, { label: "I KNOW THIS ONE" }], { wide: 200 }) === 1;
   if (!known) for (const letter of fresh) {
     Object.assign(scene, { word: letter, gap: 3, frozen: null });
@@ -251,7 +280,7 @@ async function lesson(word, teacher) {
     await wait(0.7);
   }
   Object.assign(scene, { gold: true, spark: now() + 0.4 });
-  save.runes[word] = Object.assign(newRecord(), known && { step: 2 });
+  save.runes[key] = Object.assign(newRecord(), known && { step: 2 });
   save.hp = most();
   store();
   caption("");
@@ -263,27 +292,84 @@ async function lesson(word, teacher) {
   play(tune);
 }
 
+/**
+ * The ten numbers. Each is five sounds, and each follows from the last, so the chart draws itself as you hear them.
+ */
+async function numbers(teacher) {
+  const tune = music.name, done = [];
+  play(null);
+  const scene = push({
+    at: null, frozen: null, caption: "",
+    draw(t) {
+      classroom(t);
+      rect(38, 6, 180, 138, INK); rect(40, 8, 176, 134, "#111a3c");
+      "1234567890".split("").forEach((digit, i) => {
+        const y = 12 + i * 13, now = digit === this.at, seen = done.includes(digit), states = now ? lights(this) : [];
+        lantern(38 - 24 + (i % 2) * 4, y + 6, seen, t);
+        if (!seen && !now) return text("?", 52, y, "#39415f");
+        text(digit, 52, y, now ? "#ffffff" : GOLD);
+        let x = 78;
+        [...MORSE[digit]].forEach((mark, n) => { const wide = mark === "-" ? 21 : 7, state = states[n]; rect(x, y + 1, wide, 5, state === "on" ? ORANGE : state === "off" ? "#1a1f3a" : now ? "#434b69" : "#97a2c2"); if (state === "off") rect(x + wide / 2 - 1, y - 1, 2, 9, PAPER); x += wide + 5; });
+      });
+      board(this.caption && !keyer.word && teacher);
+      rows(wrap(this.caption));
+    },
+    press() {}, tap() {},
+  });
+  const caption = words => { scene.caption = words; aloud(words); }, drill = drillOn(scene, caption);
+  await say(teacher, "Every number is five sounds. No more, no less. Do you know them already?");
+  scene.caption = "";
+  const known = await choose([{ label: "TEACH ME" }, { label: "I KNOW MY NUMBERS" }], { wide: 200 }) === 1;
+  const hints = { 1: "One. One dit, then dahs to make five.", 2: "Two. Two dits. See how this goes?", 3: "Three. Three dits, then dahs.", 4: "Four. Only one dah left.", 5: "Five. All dits. That's halfway!", 6: "Six. Now it turns around. One dah.", 7: "Seven. Two dahs, then dits.", 8: "Eight. Three dahs.", 9: "Nine. Only one dit left.", 0: "Zero. All dahs. That's the lot!" };
+  for (const digit of known ? "" : "1234567890") {
+    caption("Listen.");
+    await hear(digit);
+    scene.at = digit;
+    tone.lit = 0;
+    caption(hints[digit]);
+    await wait(0.4);
+    await voice(`r_${digit}`);
+    await wait(0.9);
+    await drill(digit, 3, `Send ${digit}`);
+    done.push(digit);
+    sfx("ok");
+    await wait(0.35);
+  }
+  if (known) for (const digit of "1234567890") { done.push(digit); sfx("ok"); await wait(0.15); }
+  scene.at = null;
+  caption("Ten lanterns, all lit!");
+  sfx("rune");
+  await wait(2);
+  drop(scene);
+  play(tune);
+}
+
 // ---- Battle. You send to strike. They send, and you write down what you heard.
 const most = () => 8 + Object.keys(save.runes).length;
 async function battle(kind) {
-  const foe = { ...FOES[kind], left: FOES[kind].hp }, tune = music.name;
+  const foe = { ...FOES[kind], left: FOES[kind].hp, face: null, masked: false }, tune = music.name;
   const scene = push({
     word: "", show: false, marks: true, gap: 3, eased: 3, caption: "", frozen: null, shake: 0, flash: 0, bolt: 0, ward: false, loud: false,
     draw(t) {
-      sky(t, foe.sea ? 1 : 0.5, 150);
-      if (foe.sea) { rect(0, 116, W, 60, "#16305f"); for (let i = 0; i < 26; i++) rect((i * 47 + t * 9) % W, 120 + i * 13 % 34, 9, 1, "#3d6db5"); }
-      else { hills(118, "#1b2650", 1); hills(134, "#2c3d70", 5, 6); rect(0, 138, W, 40, "#d3dfef"); rect(0, 138, W, 1, "#ffffff"); }
+      if (foe.elf) glade(t);
+      else {
+        sky(t, foe.sea ? 1 : 0.5, 150);
+        if (foe.sea) { rect(0, 116, W, 60, "#16305f"); for (let i = 0; i < 26; i++) rect((i * 47 + t * 9) % W, 120 + i * 13 % 34, 9, 1, "#3d6db5"); }
+        else { hills(118, "#1b2650", 1); hills(134, "#2c3d70", 5, 6); rect(0, 138, W, 40, "#d3dfef"); rect(0, 138, W, 1, "#ffffff"); }
+      }
       const jolt = this.shake > now() && !calm.matches ? Math.round(Math.sin(now() * 70) * 3) : 0, sounding = this.loud && tone.since >= 0;
       if (foe.left > 0) foe.draw(W / 2 + jolt, 84, t, sounding);
       if (this.flash > now()) for (let i = 0; i < 12; i++) line(W / 2, 84, W / 2 + Math.cos(i * 0.53) * 46, 84 + Math.sin(i * 0.53) * 40, i % 2 ? "#ffffff" : GOLD, 2);
       if (this.bolt > now()) { let x = W / 2 + 20; for (let y = 14; y < 84; y += 10) { const nx = x + (y / 10 % 2 ? 14 : -18); line(x, y, nx, y + 10, "#ffffff", 3); x = nx; } }
       if (sounding) waves(W / 2, 84, tone.since, 48, 8);
       text(foe.name, 10, 8, PAPER);
-      for (let i = 0; i < foe.hp; i++) { rect(10 + i * 9, 19, 7, 5, INK); rect(11 + i * 9, 20, 5, 3, i < foe.left ? "#ff5a6e" : "#39415f"); }
+      const pip = Math.min(9, Math.floor(236 / foe.hp));
+      for (let i = 0; i < foe.hp; i++) { rect(10 + i * pip, 19, pip - 2, 5, INK); rect(11 + i * pip, 20, pip - 4, 3, i < foe.left ? "#ff5a6e" : "#39415f"); }
       if (this.show) { this.eased += (this.gap - this.eased) * 0.2; stones(this.word, 101, { gap: this.eased, states: lights(this), marks: this.marks }); }
       rect(0, 144, W, 19, INK);                                                  // your health is an S-meter
       text("S", 6, 149, this.ward ? GOLD : PAPER);
-      for (let i = 0; i < most(); i++) { rect(18 + i * 15, 148, 13, 9, this.ward ? GOLD : "#39415f"); rect(19 + i * 15, 149, 11, 7, i < save.hp ? i < 9 ? "#3ce0a0" : "#ff5a6e" : INK); }
+      const each = Math.min(15, Math.floor((W - 54) / most()));
+      for (let i = 0; i < most(); i++) { rect(18 + i * each, 148, each - 2, 9, this.ward ? GOLD : "#39415f"); rect(19 + i * each, 149, each - 4, 7, i < save.hp ? i < 9 ? "#3ce0a0" : "#ff5a6e" : INK); }
       text(save.hp > 9 ? `+${save.hp - 9}0` : String(save.hp), W - 28, 149, PAPER);
       panel();
       rows(wrap(this.caption));
@@ -293,23 +379,25 @@ async function battle(kind) {
   const tell = async (words, seconds = 1.5) => { scene.caption = words; aloud(words); await wait(seconds); };
   let solid = false;                                                             // nothing falls until you've copied one thing solid
   const strike = async (hurt, big) => {
+    if (foe.masked) { scene.shake = now() + 0.2; sfx("fizzle"); return tell("It hits the mask, not the man. Copy who he's sending as.", 2); }
     const last = !solid && foe.left <= hurt;
     foe.left = Math.max(solid ? 0 : 1, foe.left - hurt);
     scene.shake = scene.flash = now() + (big ? 0.5 : 0.3); sfx(big ? "fist" : "hit"); await wait(0.5);
     if (last) await tell(`${foe.name} hangs on! Copy one solid to finish it.`, 2);
   };
   const reveal = (word, gap) => Object.assign(scene, { word, gap, eased: gap, show: true, frozen: null });
-  play(kind === "serpent" ? "serpent" : "battle");
+  play(foe.masks ? "slim" : foe.sea ? "serpent" : "battle");
   await say("", foe.intro);
 
-  let slow = 0, last = "", turn = 0, rally = true, chosen = 0, broken = false;           // a broken ward needs a solid copy before QRL raises another
+  let slow = 0, last = "", turn = 0, rally = true, chosen = 0, broken = false, glanced = false;          // a broken ward needs a solid copy before QRL raises another, and only one near miss in a row glances off
+  let aim = false, clean = false, asked = false, named = false;                          // RST doubles a strike, 5NN needs a clean copy, DE asks who's there, and your name hits hardest once
   while (true) {
     // Your turn: pick a rune and send it.
-    const words = Object.keys(save.runes);
+    const known = Object.keys(save.runes), keys = known.filter(key => key !== "NUM" || !save.runes["5NN"]), few = keys.length <= 4;          // 5NN does what 599 does, in fewer sounds
     scene.caption = "";
-    chosen = await choose(words.map(word => ({ label: `${word} ${RUNES[word].short}`, note: RUNES[word].effect })), { cols: 2, wide: 118, start: chosen });
-    const word = words[chosen], record = save.runes[word], gap = GAPS[record.step];
-    if (word === "SOS" && (save.hp > most() / 2 || !rally)) { await tell(rally ? "SOS is for real trouble only. You're not there yet." : "Thor already came once. This one's up to you.", 2.6); continue; }
+    chosen = await choose(keys.map(key => ({ label: few ? `${key} ${RUNES[key].short}` : key === "CALL" ? "NAME" : wordOf(key), note: RUNES[key].effect })), few ? { cols: 2, wide: 118, start: chosen } : { cols: 4, wide: 58, x: 24, start: chosen });
+    const key = keys[chosen], word = wordOf(key), record = save.runes[key], gap = GAPS[record.step];
+    if (key === "SOS" && (save.hp > most() / 2 || !rally)) { await tell(rally ? "SOS is for real trouble only. You're not there yet." : "Thor already came once. This one's up to you.", 2.6); continue; }
     reveal(word, gap);
     scene.marks = record.step < 2;                                               // once you know a word, you send it from memory
     tone.lit = 0;
@@ -323,54 +411,69 @@ async function battle(kind) {
     else {
       record.sent++;
       const tight = verdict.spread > 0 && verdict.spread < 6;                    // the letters ran together as one sound
-      if (word === "SOS") {
+      if (key === "SOS") {
         rally = false;
         await tell("THOR hears you!", 0.8);
         scene.bolt = now() + 0.6; sfx("thunder"); await strike(3, true);
         save.hp = most();
         await tell("Your signal is back to full strength.");
       } else {
-        await tell(tight ? "GOOD FIST! It rang as one word." : `${word}! It lands.`, 0.9);
-        await strike((word === "CQ" ? 2 : 1) + (tight ? 1 : 0), tight);
-        if (word === "QRL" && broken) await tell("You asked. Now listen. Copy one solid, then ask again.", 2.4);
-        else if (word === "QRL") { scene.ward = true; sfx("ward"); await tell("You asked first. The next blow won't touch you."); }
-        if (word === "QRS") { slow = 2; sfx("slow"); await tell(foe.fast ? "RATATOSKR: Oh... this... is nice." : `${foe.name} slows right down.`); }
+        const report = key === "NUM" || key === "5NN", first = key === "CALL" && !named;
+        let hurt = first ? 4 : key === "CQ" || key === "CALL" ? 2 : report && clean ? 3 : 1;
+        if (tight) hurt++;
+        if (aim && key !== "RST" && !foe.masked) { hurt *= 2; aim = false; }
+        await tell(first ? `${word}! That's YOU. Nobody else can send it.` : report ? clean ? `${word}! You heard it clearly. It lands hard.` : `${word}? You haven't copied it clearly yet.` : tight ? "GOOD FIST! It rang as one word." : `${word}! It lands.`, first || report ? 1.8 : 0.9);
+        await strike(hurt, tight || hurt > 2);
+        if (first && !foe.masked) named = true;
+        if (key === "QRL" && broken) await tell("You asked. Now listen. Copy one solid, then ask again.", 2.4);
+        else if (key === "QRL") { scene.ward = true; sfx("ward"); await tell("You asked first. The next blow won't touch you."); }
+        if (key === "QRS") { slow = 2; sfx("slow"); await tell(foe.fast ? "RATATOSKR: Oh... this... is nice." : `${foe.name} slows right down.`); }
+        if (key === "RST") { aim = true; sfx("ward"); await tell("You take a reading. Your next strike lands double.", 1.9); }
+        if (key === "DE") { asked = true; sfx("ward"); await tell(foe.masks ? "Who's there? The next name will be one from your log." : "Who's there? The next one will be a word you know.", 1.9); }
       }
     }
     if (foe.left <= 0) break;
 
     // Their turn: they send, and you copy it.
     turn++;
-    const surprise = turn === 1 || !solid && foe.left === 1 ? false : words.length === 1 ? turn % 2 === 0 : Math.random() < foe.surprise;
-    const sent = surprise ? pickSurprise(save.runes) : pickWord(save.runes, last);
-    if (!surprise) last = sent;
-    const step = surprise ? Math.min(2, ...words.map(word => save.runes[word].step)) : save.runes[sent].step, rushed = foe.fast && !slow;
-    const pace = { gap: slow ? GAPS[Math.max(0, step - 1)] : rushed ? 3 : GAPS[step], wpm: rushed ? 26 : 15 };
+    const fair = turn === 1 || asked || !solid && foe.left === 1, strange = !fair && (known.length === 1 ? turn % 2 === 0 : Math.random() < foe.surprise);
+    asked = false;
+    const sent = foe.sends ? foe.sends(save.runes, fair) : strange ? pickSurprise(save.runes) : wordOf(last = pickWord(save.runes, last));
+    const theirs = known.find(key => wordOf(key) === sent), mine = save.runes[theirs];
+    const step = mine ? mine.step : Math.min(2, ...known.map(word => save.runes[word].step)), rushed = foe.fast && !slow;
+    const pace = { gap: slow ? GAPS[Math.max(0, step - 1)] : rushed ? 3 : GAPS[step], wpm: rushed ? 26 : 15, fade: foe.fade };
     if (slow) slow--;
     if (turn === 1 && !reached("bridge")) {
       scene.caption = "";
       await say("DIT", "Kra! Now YOU copy. Type each letter as it comes in.");
       await say("DIT", "Missed one? Type ? and they'll send it again. Everybody does it.");
     }
-    await tell(rushed ? "RATATOSKR chatters as fast as he can!" : `${foe.name} sends. Copy it.`, 0.9);
+    if (foe.masks) { foe.masked = true; foe.face = theirs === "CALL" ? HEROES[save.hero] : FOLK[dial(["SVEN", "HILDA", "DELLING", "BROKK", "SIGNY", "ELMER", "OLGA"])]; sfx("slow"); }
+    await tell(theirs === "CALL" && foe.masks ? "He puts on YOUR face! Whose name does he send?" : foe.line ?? (rushed ? "RATATOSKR chatters as fast as he can!" : `${foe.name} sends. Copy it.`), foe.line ? 1.5 : 0.9);
     scene.loud = true;
     const { typed, again } = await takeDown(() => hear(sent, pace.gap, pace));
     scene.loud = false;
     const copied = compare(typed, sent), meaning = SURPRISES[sent] ? ` ${sent}: ${SURPRISES[sent]}.` : "";
-    if (copied.near) save.runes[sent] && (save.runes[sent].streak = 0);
-    const moved = surprise || copied.near ? 0 : grade(save.runes[sent], copied.right);
+    if (copied.near && mine) mine.streak = 0;
+    const moved = !mine || copied.near ? 0 : grade(mine, copied.right);
     scene.marks = true;
+    clean = copied.right;
     if (copied.right) {
+      glanced = false;
       broken = false;
       solid = true;
+      const slips = foe.masked;
+      Object.assign(foe, { masked: false, face: null });
       reveal(sent, pace.gap);
       tone.lit = marksOf(sent).length;
+      if (slips) await tell(theirs === "CALL" ? "That's MY name! The mask cracks right across." : `${sent}! The mask slips. ${CALLS[sent] ? `That's ${CALLS[sent]}'s name, not his.` : "Nobody's ever heard of them."}`, 2.4);
       await tell((again ? "Solid copy. You block it." : "SOLID COPY, first time! You turn it right back.") + meaning, meaning ? 3 : 1.5);
       scene.show = false;
       if (!again) await strike(1);
-      if (moved > 0) { sfx("ward"); await tell(save.runes[sent].step === GAPS.length - 1 ? `${sent} rings as ONE SOUND now!` : `You know ${sent} better. Its letters move closer.`, 2); }
+      if (moved > 0) { sfx("ward"); await tell(mine.step === GAPS.length - 1 ? `${sent} rings as ONE SOUND now!` : `You know ${sent} better. Its letters move closer.`, 2); }
     } else {
-      const hurt = foe.hits - (copied.near ? 1 : 0);
+      const hurt = Math.max(foe.hits - (copied.near ? 1 : 0), +glanced);
+      glanced = !hurt;
       if (!hurt) await tell("Nearly all of it! It glances off.", 1.3);
       else if (scene.ward) { scene.ward = false; broken = true; sfx("ward"); await tell("Your ward takes the blow, and breaks."); }
       else { save.hp = Math.max(0, save.hp - hurt); scene.shake = now() + 0.3; sfx("hurt"); await tell(`It gets through. You lose ${hurt} S-unit${hurt > 1 ? "s" : ""}.`, 1.3);
@@ -392,8 +495,8 @@ async function battle(kind) {
   }
   play(null);
   const won = save.hp > 0;
-  if (won) { sfx("win"); save.hp = Math.min(most(), save.hp + 3); await tell(`${foe.name} ${kind === "static" ? "fades to a hiss." : kind === "lid" ? "slinks off to listen for once." : "gives in."}`, 1.8); }
-  else { sfx("fade"); await tell("QSB! Your signal fades out...", 2); await say("", "You come to in the snow. The little raven is pulling your hair. No harm done."); save.hp = most(); }
+  if (won) { sfx("win"); save.hp = Math.min(most(), save.hp + 3); await tell(`${foe.name} ${foe.ends ?? "gives in."}`, 1.8); }
+  else { sfx("fade"); await tell("QSB! Your signal fades out...", 2); await say("", `You come to in the ${foe.elf ? "moss" : "snow"}. The little raven is pulling your hair. No harm done.`); save.hp = most(); }
   store();
   drop(scene);
   play(tune);

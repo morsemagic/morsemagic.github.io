@@ -1,7 +1,7 @@
-// Midgard: the map, who stands where, and walking around.
+// The worlds: walking around, and Midgard, the first one. Alfheim is in alfheim.js.
 // ^ rock  T pine  . snow  , tuft  : path  ~ water  = the Bifrost  s sand  R roof  H wall  D door  M mast  F fire  A anvil  Y Yagidrasil
-// Small letters are people and 1 2 are foes; PEOPLE_AT below says who.
-const MAP = `
+// Small letters are people and 1 2 are foes; each world's folk() and foes say who.
+const MIDGARD = `
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^~~~~^^^^^^^^^^^^^^^^^^^^^^^
 ^^^TTTT^^^TTTTTTT^^^TTTTT^^^^~~~~^^^TTTT^^^^^^^TTTTT^^^^
 ^TTT..TTTTT.....TTTTT...TTT^^~~~~^^TT..TTTT^^TTT...TTT^^
@@ -37,36 +37,34 @@ const MAP = `
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^~~~~~~~~~~ssssssssssss~~~~~
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^~~~~~~~~~~~~~~~~~~~~~~~~~~~
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^~~~~~~~~~~~~~~~~~~~~~~~~~~~`.trim().split("\n");
-const COLS = MAP[0].length, ROWS = MAP.length, TILE = 16;
-const spots = {};                                   // where each small letter and number is on the map
-MAP.forEach((row, y) => [...row].forEach((char, x) => { if (/[a-z0-9@]/.test(char) && char !== "s") (spots[char] ??= []).push({ x, y }); }));
-const ground = (x, y) => { const char = MAP[y]?.[x] ?? "^"; return char === "a" ? "s" : "12qh".includes(char) ? ":" : /[a-z@]/.test(char) && char !== "s" ? "." : char; };
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^~~~~~~~~~~~~~~~~~~~~~~~~~~~`;
+const TILE = 16;
+const REALMS = {};                                  // every world: its map, who's there, how it looks
+let realm, MAP, COLS, ROWS, spots;                  // the one you're in
+/** Adds a world. under says what a letter or number on the map is standing on, if it isn't plain land. */
+function chart(name, drawing, rest) {
+  const map = drawing.trim().split("\n"), spots = {};
+  map.forEach((row, y) => [...row].forEach((char, x) => { if (/[a-z0-9@]/.test(char) && char !== "s") (spots[char] ??= []).push({ x, y }); }));
+  REALMS[name] = { name, map, spots, ...rest };
+}
+function visit(name) { realm = REALMS[name]; ({ map: MAP, spots } = realm); COLS = MAP[0].length; ROWS = MAP.length; }
+const ground = (x, y) => { const char = MAP[y]?.[x] ?? "^"; return realm.under[char] ?? (/[a-z@]/.test(char) && char !== "s" ? "." : char); };
 const spot = (char, dx = 0, dy = 0) => ({ x: spots[char][0].x + dx, y: spots[char][0].y + dy });
 
 /** Everyone on the map right now. Where people stand depends on how far the story has gone. */
-function folk() {
-  const list = [
-    { name: "ELMER", ...(reached("mend") ? { x: 43, y: 9 } : spot("e")) },
-    { name: "BROKK", ...spot("b") }, { name: "SVEN", ...spot("v") }, { name: "OLGA", ...spot("o") },
-    { name: "GUNNAR", ...spot("g") }, { name: "LEIF", ...spot("i") },
-    { name: "HEIMDALL", ...(reached("grove") ? spot("h", 0, -1) : spot("h")) },
-    { name: "RATATOSKR", ...(reached("shore") ? spot("q", -2, -2) : spot("q")) },
-    { name: "HILDA", ...spot("a") },
-    { name: "SIGN", ...spot("n") },
-  ];
-  if (reached("mend")) list.push({ name: "ARNE", ...spot("a", 1) });
-  return list;
-}
-const foesLeft = () => reached("bridge") ? ["1", "2"].flatMap(char => spots[char].map(at => ({ ...at, kind: char === "1" ? "static" : "lid", id: `${at.x},${at.y}` })))
-  .filter(foe => !save.beaten.includes(foe.id)) : [];
-const solid = (x, y) => "^TRHDMFAY~".includes(ground(x, y)) || ground(x, y) === "=" && !reached("grove") || folk().some(p => p.x === x && p.y === y);
+const folk = () => realm.folk();
+const foesLeft = () => Object.entries(realm.foes).filter(([, foe]) => foe.awake()).flatMap(([char, { kind }]) => spots[char].map(at => ({ ...at, kind, id: `${realm.name === "midgard" ? "" : realm.name + " "}${at.x},${at.y}` })))
+  .filter(foe => !save.beaten.includes(foe.id));
+const solid = (x, y) => "^TRHDMFAY~LO".includes(ground(x, y)) || ground(x, y) === "=" && !realm.bridge() || folk().some(p => p.x === x && p.y === y);
+/** What to do next, and where. If that's in another world, the way there is through the tree. */
+const quest = () => STAGES[save.stage].realm === realm.name ? STAGES[save.stage] : { goal: "Go through YAGIDRASIL", target: () => realm.gate };
 
 // ---- Tiles
 const COLORS = {
   winter: { land: "#dde7f4", spot: "#b9cae3", path: "#a4b0cb", dirt: "#8a97b6", leaf: "#1f5c56", deep: "#173f42", cap: "#ffffff", sand: "#cbc0b2", grain: "#b0a494", roof: "#e9f0fa", thatch: "#a3b3d0" },
   spring: { land: "#63b045", spot: "#478f38", path: "#cfae72", dirt: "#ab8850", leaf: "#2f8a3c", deep: "#1d6230", cap: "#4fae50", sand: "#ecd9a0", grain: "#cfb877", roof: "#b9803f", thatch: "#8a5a2a" },
 };
+const ROCK = ["#4d567a", "#394062", "#69739a", "#5a6389", "#2b3150"];
 const tiles = new Map();
 function tile(char, season, n) {
   const id = char + season + n;
@@ -78,13 +76,17 @@ function tile(char, season, n) {
     else if (char === ":") { speckle(c.dirt, 8); speckle(c.land, 3); }
     else speckle(c.spot, 3);
     if (char === ",") for (const [x, y] of [[3, 9], [5, 7], [7, 10], [10, 5]]) { rect(x, y, 1, 4, c.deep); if (season === "spring") rect(x, y - 1, 2, 2, ["#ffd75e", "#ff9ab0", "#ffffff"][x % 3]); }
-    if (char === "T") {
+    if (char === "T" && c.birch) {
+      rect(6, 7, 4, 9, "#e9ecf4"); rect(9, 7, 1, 9, "#a9b0c8"); rect(6, 10, 1, 1, INK); rect(8, 13, 1, 1, INK);
+      disc(8, 5, 7, 4, c.deep); disc(7, 4, 6, 3, c.leaf); for (let i = 0; i < 5; i++) rect(2 + r() * 10, 1 + r() * 6, 2, 1, c.cap);
+    } else if (char === "T") {
       rect(7, 13, 3, 3, "#5a3a24");
       for (const [y, half] of [[1, 2], [4, 4], [7, 6], [10, 7]]) { rect(8 - half, y + 1, half * 2, 3, c.deep); rect(8 - half + 1, y, half * 2 - 2, 3, c.leaf); rect(8 - half + 1, y, half, 1, c.cap); }
     }
     if (char === "^") {
-      rect(0, 0, 16, 16, "#4d567a");
-      rect(0, 11, 16, 5, "#394062"); rect(1, 3, 8, 8, "#69739a"); rect(8, 6, 7, 8, "#5a6389"); rect(2 + n, 1, 6, 2, c.cap); rect(9, 5, 4, 1 + n % 2, c.cap); rect(0, 15, 16, 1, "#2b3150");
+      const [face, low, light, side, foot] = c.rock ?? ROCK;
+      rect(0, 0, 16, 16, face);
+      rect(0, 11, 16, 5, low); rect(1, 3, 8, 8, light); rect(8, 6, 7, 8, side); rect(2 + n, 1, 6, 2, c.cap); rect(9, 5, 4, 1 + n % 2, c.cap); rect(0, 15, 16, 1, foot);
     }
   }));
   return tiles.get(id);
@@ -130,6 +132,32 @@ function longship(x, y, t) {
   for (let i = 0; i < 6; i++) disc(x + 14 + i * 8, y + 6, 3, 3, i % 2 ? GOLD : "#3f6fb5");
 }
 
+chart("midgard", MIDGARD, {
+  under: { a: "s", 1: ":", 2: ":", q: ":", h: ":" }, props: PROPS, song: () => reached("spring") ? "thaw" : "road",
+  gate: { x: 44, y: 7 }, heart: [45, 7], season: () => reached("spring") ? "spring" : "winter", next: "spring", bridge: () => reached("grove"),
+  foes: { 1: { kind: "static", awake: () => reached("bridge") }, 2: { kind: "lid", awake: () => reached("bridge") } },
+  folk() {
+    const list = [
+      { name: "ELMER", ...(reached("mend") ? { x: 43, y: 9 } : spot("e")) },
+      { name: "BROKK", ...spot("b") }, { name: "SVEN", ...spot("v") }, { name: "OLGA", ...spot("o") },
+      { name: "GUNNAR", ...spot("g") }, { name: "LEIF", ...spot("i") },
+      { name: "HEIMDALL", ...(reached("grove") ? spot("h", 0, -1) : spot("h")) },
+      { name: "RATATOSKR", ...(reached("shore") ? spot("q", -2, -2) : spot("q")) },
+      { name: "HILDA", ...spot("a") },
+      { name: "SIGN", ...spot("n") },
+    ];
+    if (reached("mend")) list.push({ name: "ARNE", ...spot("a", 1) });
+    return list;
+  },
+  /** Big things that aren't on the map's squares. */
+  extras(add, cx, cy, t, season, glow) {
+    add(7, () => yagidrasil(45 * TILE - cx, 8 * TILE - cy, 122, season, glow ?? (reached("spring") ? 8 : 0)));
+    if (reached("mend")) add(32, () => longship(47 * TILE - cx, 34 * TILE - cy, t));
+  },
+  weather(t, cx, cy, season) { if (season === "winter") for (const f of flakes) rect((f.x + Math.sin(t + f.v) * 9 - cx * 0.4 % W + W * 4) % W, (f.y + t * f.v - cy * 0.4 + H * 40) % H, 1 + f.v % 2, 1 + f.v % 2, "#ffffff"); },
+});
+visit("midgard");
+
 // ---- The world scene
 const hero = { x: 0, y: 0, dir: "down", to: null, move: 0, path: [], stride: 0 };
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -142,14 +170,14 @@ const world = {
     return { fx, fy, cx: clamp(fx * TILE + 8 - W / 2, COLS * TILE - W), cy: clamp(fy * TILE + 8 - H / 2 - 4, ROWS * TILE - H) };
   },
   draw(t) {
-    this.scenery(reached("spring") ? "spring" : "winter", t);
+    this.scenery(realm.season(), t);
     if (this.thaw) {
       const { cx, cy } = this.camera();
       pen.save();
       pen.beginPath();
-      pen.arc(45 * TILE - cx, 7 * TILE - cy, this.thaw, 0, 7);
+      pen.arc(realm.heart[0] * TILE - cx, realm.heart[1] * TILE - cy, this.thaw, 0, 7);
       pen.clip();
-      this.scenery("spring", t);
+      this.scenery(realm.next, t);
       pen.restore();
     }
     if (!busy) this.guide(t);
@@ -159,17 +187,17 @@ const world = {
     for (let y = Math.floor(cy / TILE); y <= Math.ceil((cy + H) / TILE) && y < ROWS; y++) for (let x = Math.floor(cx / TILE); x <= (cx + W) / TILE && x < COLS; x++) {
       const char = ground(x, y), sx = x * TILE - cx, sy = y * TILE - cy;
       if (char === "~") water(sx, sy, t, (x * 3 + y * 5) % 4);
-      else if (char === "=") { water(sx, sy, t, x % 4); bifrost(sx, sy, t, reached("grove")); }
+      else if (char === "=") { water(sx, sy, t, x % 4); (realm.span ?? bifrost)(sx, sy, t, realm.bridge()); }
       else pen.drawImage(tile("^T,:s".includes(char) ? char : ".", season, (x * 7 + y * 13) % 4), sx, sy);
     }
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       const char = MAP[y][x], sx = x * TILE - cx, sy = y * TILE - cy;
-      if (sx < -64 || sx > W + 16 || sy < -64 || sy > H + 64 || !PROPS[char]) continue;
-      if (char === "R" && (MAP[y - 1][x] === "R" || MAP[y][x - 1] === "R")) continue;
-      standing.push({ base: y + (char === "R" ? 2 : 0), draw: () => PROPS[char](sx, sy, c, t) });
+      if (sx < -64 || sx > W + 16 || sy < -64 || sy > H + 64 || !realm.props[char]) continue;
+      const big = "RO".includes(char);                                       // 3 x 3 squares, drawn once
+      if (big && (MAP[y - 1][x] === char || MAP[y][x - 1] === char)) continue;
+      standing.push({ base: y + (big ? 2 : 0), draw: () => realm.props[char](sx, sy, c, t) });
     }
-    standing.push({ base: 7, draw: () => yagidrasil(45 * TILE - cx, 8 * TILE - cy, 122, season, this.glow ?? (reached("spring") ? 8 : 0)) });
-    if (reached("mend")) standing.push({ base: 32, draw: () => longship(47 * TILE - cx, 34 * TILE - cy, t) });
+    realm.extras((base, draw) => standing.push({ base, draw }), cx, cy, t, season, this.glow);
     for (const p of folk()) if (p.name !== "SIGN") standing.push({ base: p.y, draw: () => {
       const x = p.x * TILE - cx, y = p.y * TILE - cy - 2, near = Math.abs(p.x - fx) + Math.abs(p.y - fy) < 1.6;
       if (p.name === "RATATOSKR") return squirrel(x, y, Math.floor(t * 6) % 2);
@@ -179,16 +207,17 @@ const world = {
     } });
     for (const foe of foesLeft()) standing.push({ base: foe.y, draw: () => {
       const x = foe.x * TILE - cx + 8, y = foe.y * TILE - cy + 7 + Math.round(Math.sin(t * 3 + foe.x) * 2), r = dice(Math.floor(t * 8) + foe.x);
-      if (foe.kind === "static") { for (let i = 0; i < 6; i++) line(x, y, x + r() * 20 - 10, y + r() * 20 - 10, "#b79cff"); disc(x, y, 5, 5, "#5a42a8"); rect(x - 3, y - 2, 2, 3, "#fff"); rect(x + 2, y - 2, 2, 3, "#fff"); }
+      if (FOES[foe.kind].small) FOES[foe.kind].small(x, y, t);
+      else if (foe.kind === "static") { for (let i = 0; i < 6; i++) line(x, y, x + r() * 20 - 10, y + r() * 20 - 10, "#b79cff"); disc(x, y, 5, 5, "#5a42a8"); rect(x - 3, y - 2, 2, 3, "#fff"); rect(x + 2, y - 2, 2, 3, "#fff"); }
       else { disc(x, y + 3, 7, 5, "#39415f"); rect(x - 8, y - 2, 17, 2, "#a5b0d8"); disc(x, y - 4, 6, 2, "#7f8ab5"); rect(x - 4, y, 2, 2, GOLD); rect(x + 3, y, 2, 2, GOLD); rect(x - 1, y - 7, 3, 2, "#d9a441"); }
     } });
     standing.push({ base: fy + 0.01, draw: () => person(fx * TILE - cx, fy * TILE - cy - 2, HEROES[save.hero], hero.dir, hero.to ? Math.floor(hero.stride * 2) % 4 : 0) });
     standing.sort((a, b) => a.base - b.base).forEach(item => item.draw());
-    if (season === "winter" && !calm.matches) for (const f of flakes) rect((f.x + Math.sin(t + f.v) * 9 - cx * 0.4 % W + W * 4) % W, (f.y + t * f.v - cy * 0.4 + H * 40) % H, 1 + f.v % 2, 1 + f.v % 2, "#ffffff");
+    if (!calm.matches) realm.weather(t, cx, cy, season);
   },
   /** The goal, and an arrow to it, so nobody has to remember where they were. */
   guide(t) {
-    const { goal, target } = STAGES[save.stage], { cx, cy } = this.camera();
+    const { goal, target } = quest(), { cx, cy } = this.camera();
     rect(0, 0, W, 13, INK);
     text(goal, 4, 3, PAPER);
     text("MENU", W - 36, 3, GOLD);
@@ -229,8 +258,8 @@ const world = {
     if (action === "ok") {
       const [dx, dy] = DIRS[hero.dir], near = [[dx, dy], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([x, y]) => ({ x: hero.x + x, y: hero.y + y }));
       for (const at of near) {
-        const who = folk().find(p => p.x === at.x && p.y === at.y)?.name ?? { M: "MAST", F: "FIRE", A: "ANVIL", Y: "TREE", D: "DOOR" }[ground(at.x, at.y)];
-        if (who && TALK[who]) { hero.dir = Object.keys(DIRS).find(d => hero.x + DIRS[d][0] === at.x && hero.y + DIRS[d][1] === at.y); hero.path = []; return void script(TALK[who]); }
+        const who = folk().find(p => p.x === at.x && p.y === at.y)?.name ?? { M: "MAST", F: "FIRE", A: "ANVIL", Y: "TREE", D: "DOOR", L: "LAMP", O: "RING" }[ground(at.x, at.y)];
+        if (who && realm.talk[who]) { hero.dir = Object.keys(DIRS).find(d => hero.x + DIRS[d][0] === at.x && hero.y + DIRS[d][1] === at.y); hero.path = []; return void script(realm.talk[who]); }
       }
     }
     if (action === "back") script(openMenu);

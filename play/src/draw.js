@@ -79,6 +79,7 @@ const PEOPLE = {
   hood: ["", "", ".....kkk", "...kkccc", "..kccccc", "..kccsss", "..kcsses", "..kcssss", "..kccsss", "..kccccc"],
   hair: ["", "", "", ".....kkk", "....khhh", "...khhhh", "...khses", "...hssss"],
   bald: ["", "", "", "", "....kkkk", "...kssss", "...khses"],
+  ears: ["", "", "", "", "..k.....", ".ksk....", ".kssk...", "..kss..."],
 };
 const SIDE = [
   "................", ".....w..kkk.....", ".....wwkmmmk....", "......wwmmMmk...", ".....kmwmmmmk...", ".....kyyyyyyk...", ".....khhssesk...", ".....khhsssssk..",
@@ -101,7 +102,7 @@ function person(x, y, look, dir = "down", stride = 0) {
     if (dir === "left" || dir === "right") stencil(SIDE.map(row => layers.includes("beard") ? row : row.replaceAll("b", "s")), colors, false);
     else {
       stencil(PEOPLE[dir === "up" ? "back" : "body"], colors, true);
-      for (const layer of layers) if (dir === "down" || !["beard", "bald"].includes(layer)) stencil(PEOPLE[layer].slice(0, dir === "up" ? 6 : 16), colors, true);
+      for (const layer of layers) if (dir === "down" || !["beard", "bald", "ears"].includes(layer)) stencil(PEOPLE[layer].slice(0, dir === "up" ? 6 : 16), colors, true);
       if (look.patch) { rect(8, 6, 3, 2, INK); rect(5, 5, 6, 1, INK); }
     }
   }));
@@ -180,21 +181,22 @@ function waves(cx, cy, since, first = 9, step = 7) {
 }
 
 /** Rune stones: a word's letters carved with their dits and dahs. The gap between stones is the silence between letters. */
-const codeWidth = char => [...MORSE[char]].reduce((sum, mark) => sum + (mark === "-" ? 9 : 3) + 2, -2);
+const codeWidth = (char, dah = 9, dit = 3, rest = 2) => [...MORSE[char]].reduce((sum, mark) => sum + (mark === "-" ? dah : dit) + rest, -rest);
 function stones(word, y, { gap = 3, letters = true, marks = true, states = [], gold = false, cx = W / 2 } = {}) {
-  const wide = [...word].map(char => Math.max(22, codeWidth(char) + 10)), spare = word.length > 1 ? Math.min(58, (236 - wide.reduce((a, b) => a + b)) / (word.length - 1)) : 0;
+  const long = [...word].reduce((sum, char) => sum + Math.max(22, codeWidth(char) + 10), 0) > 200, size = long ? [6, 2, 1] : [9, 3, 2];         // a call sign needs smaller marks to fit
+  const wide = [...word].map(char => Math.max(22, codeWidth(char, ...size) + (long ? 6 : 10))), spare = word.length > 1 ? Math.min(58, (236 - wide.reduce((a, b) => a + b)) / (word.length - 1)) : 0;
   const space = gap <= 3 ? (gap - 3) / 2 : (gap - 3) / 12 * spare;
   let x = Math.round(cx - (wide.reduce((a, b) => a + b) + space * (word.length - 1)) / 2), n = 0;
   [...word].forEach((char, i) => {
     const w = wide[i], face = gold ? "#e8b83a" : "#66708f", light = gold ? "#fff0a8" : "#97a2c2", dark = gold ? "#a87516" : "#434b69";
     rect(x + 1, y, w - 2, 40, dark); rect(x, y + 1, w, 38, dark); rect(x + 1, y + 1, w - 3, 36, light); rect(x + 2, y + 2, w - 4, 35, face);
     if (letters) { text(char, x + w / 2 - 7, y + 7, gold ? "#7a4e08" : INK, 2); text(char, x + w / 2 - 8, y + 6, PAPER, 2); }
-    let mx = x + Math.round((w - codeWidth(char)) / 2);
+    let mx = x + Math.round((w - codeWidth(char, ...size)) / 2);
     for (const mark of MORSE[char]) {
-      const size = mark === "-" ? 9 : 3, state = states[n++];
-      if (marks || state) rect(mx, y + 29, size, 3, state === "on" ? ORANGE : state === "off" ? "#1a1f3a" : gold ? "#a87516" : "#434b69");
-      if (state === "off") { rect(mx + size / 2 - 2, y + 27, 1, 7, PAPER); }
-      mx += size + 2;
+      const across = mark === "-" ? size[0] : size[1], state = states[n++];
+      if (marks || state) rect(mx, y + 29, across, 3, state === "on" ? ORANGE : state === "off" ? "#1a1f3a" : gold ? "#a87516" : "#434b69");
+      if (state === "off") { rect(mx + across / 2 - 2, y + 27, 1, 7, PAPER); }
+      mx += across + size[2];
     }
     x += w + space;
   });
