@@ -28,6 +28,7 @@ function say(who, words, { fast = false } = {}) {
     let page = 0, shown = 0, last = now(), blip = 0;
     const current = () => lines.slice(page * 4, page * 4 + 4), size = () => current().join("").length;
     const scene = push({
+      next: true,
       draw(t) {
         const was = Math.floor(shown);
         shown = Math.min(size(), shown + (now() - last) * (fast ? 260 : 48));
@@ -58,7 +59,7 @@ function choose(options, { head = "", cols = 1, x = 28, y = PANEL + 8 + (head ? 
     const spotOf = i => ({ x: x + i % cols * wide, y: y + Math.floor(i / cols) * tall });
     const pick = i => { sfx("ok"); drop(scene); done(i); };
     const scene = push({
-      options, head, cols, at: Math.min(start, options.length - 1),
+      options, head, cols, back, again, at: Math.min(start, options.length - 1),
       type(key, pasted = false) { const i = keyed?.(key, pasted) ?? -1; if (i >= 0) pick(i); return i >= 0; },
       draw(t) {
         const { at } = this;
@@ -88,7 +89,6 @@ function choose(options, { head = "", cols = 1, x = 28, y = PANEL + 8 + (head ? 
   });
 }
 
-const PAD = ["QWERTYUIOP", "ASDFGHJKL<", "ZXCVBNM_?!"];                       // only on touch screens. < is delete and ! is OK
 /**
  * They send, and you log it, the way people do on a park or a summit: typing while it's still coming in. listen plays it, and ? plays it again.
  * _ stands for a letter you missed. Resolves with what you typed, and how many times you asked again.
@@ -101,14 +101,14 @@ function takeDown(listen, ask = "Log what you hear.") {
     const scene = push({
       copying: true,
       draw(t) {
-        pad = touching;
+        pad = touching && !deck.on();
         const scale = pad ? 2 : 3, y = pad ? 146 : 191, x = W / 2 - typed.length * 4 * scale;
         if (pad) box(0, 126, W, 112); else panel();
         text(!typed && now() < empty ? "Nothing yet. _ is a gap." : ask, 16, pad ? 131 : PANEL + 8, GOLD);
         rect(26, y - 4, 204, 7 * scale + 8, DIM); rect(27, y - 3, 202, 7 * scale + 6, "#05080f");                  // the entry in your log
         text(typed, x, y, "#ffffff", scale);
         if (Math.sin(t * 6) > 0) rect(x + typed.length * 8 * scale + 1, y, 2, 7 * scale, GOLD);
-        if (!pad) return text("? hear it again  ENTER done", 16, PANEL + 57, DIM);
+        if (!pad) return text(touching ? "? plays it again. _ is a gap" : "? hear it again  ENTER done", 16, PANEL + 57, DIM);
         PAD.forEach((keys, row) => [...keys].forEach((key, col) => {
           const word = "<?!".includes(key), kx = left + col * wide, ky = top + row * tall;
           rect(kx, ky, wide - 2, tall - 2, key === "!" ? "#2c6b57" : word ? "#39415f" : "#1b2650");
@@ -172,6 +172,7 @@ const coach = ({ hint, heard }) => hint === "few" ? "Too short. Send it all in o
 const lights = scene => scene.frozen ?? (keyer.word && keyer.marks.length ? keyer.progress() : Array(tone.lit).fill("on"));
 
 // ---- A lesson, in the order the videos teach it: hear it, see it, learn the new letters, then close the gaps.
+async function breather() { if (await choose([{ label: "TRY AGAIN" }, { label: "MENU" }], { head: "Take your time." })) await openMenu(); }        // after every third miss: a rest, and a way to change keys or stop for now
 async function lesson(word, teacher) {
   const rune = RUNES[word], tune = music.name;
   play(null);
@@ -197,21 +198,20 @@ async function lesson(word, teacher) {
     press() {}, tap() {},
   });
   const caption = words => { scene.caption = words; aloud(words); };
-  /** Hear it, then send it, up to three tries. Nobody gets stuck: after the third, we move on. */
+  /** Hear it, then send it, until it's right. Nobody is waved through, and nobody is hurried. */
   const drill = async (what, gap, ask) => {
-    for (let tries = 0; tries < 3; tries++) {
+    for (let tries = 1; ; tries++) {
       scene.frozen = null;
       caption("Listen.");
       await hear(what, gap);
-      await wait(0.25);
       const verdict = await send(what, gap, ask);
-      if (verdict.right) { scene.frozen = marksOf(what).map(() => "on"); return true; }
+      if (verdict.right) { scene.frozen = marksOf(what).map(() => "on"); return; }
       scene.frozen = keyer.progress();
       sfx("fizzle");
-      caption(tries < 2 ? coach(verdict) : "Close enough for now. Your fist will come.");
+      caption(coach(verdict));
       await wait(2);
+      if (tries % 3 === 0) { caption(""); await breather(); }
     }
-    return false;
   };
 
   caption("Listen. Don't count. Just let it ring.");

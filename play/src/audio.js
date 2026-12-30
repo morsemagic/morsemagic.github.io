@@ -5,9 +5,10 @@ const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000 / RA
 
 const sound = { ctx: null, main: null, side: null, bus: null };
 
-/** Browsers only allow sound after a tap or a key press, so every press calls this. */
+/** Browsers only allow sound after a tap or a key press, so every press calls this. With a finger, it's lifting it that counts, not putting it down. */
 function wake() {
   if (!sound.ctx) {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";          // iPhones: play even when the ring switch is off
     const ctx = sound.ctx = new AudioContext({ latencyHint: "interactive" });
     sound.main = ctx.createGain();
     sound.main.connect(ctx.destination);
@@ -30,7 +31,6 @@ function wake() {
     sound.thin = square(0.25);
     sound.full = square(0.5);
   }
-  if (navigator.audioSession) navigator.audioSession.type = "playback";            // iPhones: play even when the ring switch is off
   if (sound.ctx.state !== "running") sound.ctx.resume();
 }
 
@@ -88,6 +88,18 @@ function sidetone(on) {
   sound.sideOsc.frequency.setValueAtTime(save.pitch, t);
   sound.side.gain.cancelScheduledValues(t);
   sound.side.gain.setTargetAtTime(on ? 0.4 : 0, t, 0.003);
+}
+
+/** One even dit or dah from the paddles, from one moment to another. It's written onto the sound clock whole and ahead of time, so a busy page can't bend it.
+    fresh starts a new rhythm; otherwise it follows on from the last one. */
+function blip(from, to, fresh) {
+  if (!sound.ctx || RATE !== 1) return;
+  const t = sound.ctx.currentTime, level = sound.side.gain;
+  if (fresh) sound.skew = t - now();
+  const on = Math.max(t, from + sound.skew);
+  sound.sideOsc.frequency.setValueAtTime(save.pitch, on);
+  level.setTargetAtTime(0.4, on, 0.003);
+  level.setTargetAtTime(0, to + sound.skew, 0.003);
 }
 
 /** One of Jet's recordings from src/voice.js. */

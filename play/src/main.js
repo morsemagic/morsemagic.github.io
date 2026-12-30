@@ -183,6 +183,7 @@ function enter() {
 const ACTIONS = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Space: "ok", Enter: "ok", NumpadEnter: "ok", Escape: "back", Backspace: "back", KeyM: "back", KeyR: "again" };
 // USB key adapters type for you: left and right Ctrl, or [ and ]. A straight key may be wired to either one.
 const ADAPTER = ["ControlLeft", "ControlRight", "BracketLeft", "BracketRight"];
+const GLASS = 0.45, ARROWS = 0.3;                           // seconds before a paddle you press surely isn't a tap, on a touch screen and on the keyboard
 const LEFT = ["ArrowLeft", "BracketLeft", "KeyZ", "ControlLeft"], RIGHT = ["ArrowRight", "BracketRight", "KeyX", "ControlRight"];
 const sending = () => keyer.word && front()?.sending;
 const leverFor = code => save.key === "hammer" ? ["Space", "Enter", ...ADAPTER].includes(code) ? "key" : null : LEFT.includes(code) ? levers()[0] : RIGHT.includes(code) ? levers()[1] : null;
@@ -196,7 +197,7 @@ addEventListener("keydown", event => {
   const action = ACTIONS[event.code];
   if (sending()) {
     const lever = leverFor(event.code);
-    if (lever) return keyer.down(lever);
+    if (lever) return keyer.down(lever, ADAPTER.includes(event.code) ? 0 : ARROWS);
     if (action === "again" || action === "back") return front().press(action);
     if (action) front().oops = now() + 1.6;
     return;
@@ -210,7 +211,7 @@ addEventListener("keyup", event => {
   if (lever) keyer.up(lever);
 });
 addEventListener("paste", event => { if (front()?.type?.(event.clipboardData.getData("text"), true)) event.preventDefault(); });
-const fingers = new Map();
+const fingers = new Map();                                 // what to do when each one lifts
 addEventListener("pointerdown", event => {
   if (event.target.closest("a") || event.button) return;
   event.preventDefault();
@@ -221,12 +222,17 @@ addEventListener("pointerdown", event => {
   if (sending()) {
     if (x > W - 84 && x < W && y > PANEL && y < PANEL + 20) return front().press("again");
     const lever = save.key === "hammer" ? "key" : levers()[event.clientX < document.documentElement.clientWidth / 2 ? 0 : 1];
-    fingers.set(event.pointerId, lever);
-    return keyer.down(lever);
+    fingers.set(event.pointerId, () => keyer.up(lever));
+    return keyer.down(lever, GLASS);
   }
-  if (now() > quietUntil && y <= H) front()?.tap(x, y);
+  if (now() <= quietUntil) return;
+  const control = event.target.closest("[data-act]");
+  if (control) fingers.set(event.pointerId, deck.press(control, event));
+  else if (y <= H && (!deck.on() || x >= 0 && x <= W)) front()?.tap(x, y);
 }, { passive: false });
-for (const name of ["pointerup", "pointercancel"]) addEventListener(name, event => { keyer.up(fingers.get(event.pointerId)); fingers.delete(event.pointerId); });
+addEventListener("pointermove", event => deck.slide(event));
+for (const name of ["pointerup", "pointercancel"]) addEventListener(name, event => { fingers.get(event.pointerId)?.(); fingers.delete(event.pointerId); });
+for (const name of ["pointerup", "touchend", "click"]) addEventListener(name, wake);        // phones allow sound when a finger lifts, not when it lands
 addEventListener("contextmenu", event => { if (!event.target.closest("a")) event.preventDefault(); });
 addEventListener("blur", () => { held.clear(); for (const lever of [...keyer.held]) keyer.up(lever); });
 
@@ -245,6 +251,8 @@ function frame() {
   for (let left = dt; left > 0; left -= 0.05) world.tick(Math.min(left, 0.05));
   rect(0, 0, W, H, INK);
   for (const scene of [...scenes]) scene.draw(t);
+  easel.show(glass);
+  deck.draw();
   requestAnimationFrame(frame);
 }
 tv();

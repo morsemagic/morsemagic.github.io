@@ -1,7 +1,8 @@
 // Drawing. Everything is whole pixels on a 256 x 240 screen, the size a Nintendo had.
 const W = 256, H = 240;
 const canvas = document.getElementById("screen");
-let pen = canvas.getContext("2d");
+const glass = canvas.getContext("2d"), easel = new Pen(W, H);
+let pen = easel;
 const INK = "#0b1026", PAPER = "#f4f1e4", ORANGE = "#ff9900", DIM = "#7c86a8", GOLD = "#ffd75e";       // orange only ever means "this is sounding"
 
 const rect = (x, y, w, h, color) => { pen.fillStyle = color; pen.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -15,10 +16,10 @@ function line(x0, y0, x1, y1, color, thick = 1) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
   for (let i = 0; i <= n; i++) rect(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, thick, thick, color);
 }
-/** Draws onto a new small canvas once, so it can be stamped quickly later. */
+/** Draws a small picture once, so it can be stamped quickly later. */
 function paint(w, h, draw) {
-  const page = Object.assign(document.createElement("canvas"), { width: w, height: h }), was = pen;
-  pen = page.getContext("2d");
+  const page = new Pen(w, h), was = pen;
+  pen = page;
   draw();
   pen = was;
   return page;
@@ -55,7 +56,6 @@ function letterSheet(color) {
 const place = Object.fromEntries(Object.keys(GLYPHS).map((char, n) => [char, n]));
 function text(words, x, y, color = PAPER, scale = 1) {
   const sheet = letterSheet(color);
-  pen.imageSmoothingEnabled = false;
   [...String(words)].forEach((char, i) => {
     if (char in place) pen.drawImage(sheet, place[char] * 8, 0, 8, 8, Math.round(x + i * 8 * scale), Math.round(y), 8 * scale, 8 * scale);
   });

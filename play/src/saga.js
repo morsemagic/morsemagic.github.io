@@ -173,14 +173,15 @@ const TALK = {
 async function call(word, note) {
   const scene = push({ word, frozen: null, caption: "", draw() { stones(word, 96, { gap: 3, states: lights(this) }); if (this.caption) { panel(); rows(wrap(this.caption)); } }, press() {}, tap() {} });
   tone.lit = 0;
-  for (let tries = 0; tries < 4; tries++) {
+  for (let tries = 1; ; tries++) {
     const verdict = await send(word, 3, note);
     if (verdict.right) break;
     scene.frozen = keyer.progress();
-    scene.caption = tries < 3 ? coach(verdict) : "It's shaky, but it carries.";
+    scene.caption = coach(verdict);
     await wait(1.9);
     Object.assign(scene, { frozen: null, caption: "" });
-    if (tries < 3) await hear(word);
+    if (tries % 3 === 0) await breather();
+    await hear(word);
   }
   sfx("ward");
   scene.frozen = marksOf(word).map(() => "on");
@@ -264,7 +265,7 @@ async function finale() {
 }
 
 async function ending() {
-  const card = push({
+  const card = push({ next: true,
     draw(t) {
       sky(t, 1, 240);
       centered("END OF CHAPTER ONE", 34, GOLD);

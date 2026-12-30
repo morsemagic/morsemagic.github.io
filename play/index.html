@@ -33,19 +33,62 @@ a:focus-visible { outline: 3px solid #ff9900; outline-offset: 3px; }
   .plate { padding: 6px 16px; }
 }
 @media (max-height: 500px) { .plate { display: none; } }
+/* A phone: the picture as wide as it goes, and a wooden console with big controls in the rest. Turned sideways, there's half a console on each side. */
+.deck { display: none; min-width: 0; min-height: 0; padding: 12px; }
+body.phone { place-items: stretch; -webkit-touch-callout: none; }
+.phone .set { display: grid; grid-template: "glass glass" auto "left right" minmax(0, 1fr) "plate plate" auto / 1fr 1fr; width: 100vw; height: 100vh; height: 100dvh; background: repeating-linear-gradient(91deg, #0000 0 9px, #0002 9px 11px, #fff1 13px 14px, #0000 14px 23px), linear-gradient(#7a4a2a, #57301a); }
+.phone .glass { grid-area: glass; justify-self: center; background: #0c0d14; box-shadow: 0 0 0 4px #1b0f08; }
+.phone canvas { width: calc(256px * var(--scale)); height: calc(240px * var(--scale)); border-radius: 0; }
+.phone .plate { grid-area: plate; display: flex; padding: 0 16px; font-size: 15px; }
+.phone .deck { display: grid; }
+#left { grid-area: left; } #right { grid-area: right; }
+.turned .set { grid-template: "left glass right" minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr); }
+.turned .plate, .short .plate { display: none; }
+.deck > div { display: none; min-height: 0; }
+[data-deck=pad] .pad, [data-deck=key] .key, [data-deck=keys] .keys { display: grid; }
+.deck button, .cross, .lever { color: #f4f1e4; background: #232a4a; border: 0; border-radius: 6px; box-shadow: inset 0 3px 0 #56608f, inset 0 -4px 0 #0f1430, 0 0 0 3px #1b0f08; font: 700 18px/1 -apple-system, "Segoe UI", Roboto, sans-serif; }
+.deck button { padding: 0; min-width: 0; min-height: 0; }
+.deck button.dim { background: #3d4566; }
+.deck button.go { background: #2c6b57; box-shadow: inset 0 3px 0 #57a88d, inset 0 -4px 0 #123a2e, 0 0 0 3px #1b0f08; }
+.deck button.down, .lever.down { box-shadow: inset 0 4px 0 #0008, 0 0 0 3px #1b0f08; transform: translateY(2px); }
+.deck button[hidden] { display: block; visibility: hidden; }
+.dark .pad, .dark .key, .dark .keys { opacity: .55; }
+.pad { place-items: center; align-content: center; }
+.cross { --size: min(168px, 100%); display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; width: var(--size); max-height: 100%; aspect-ratio: 1; color: #ffd75e; background: none; border-radius: 0; box-shadow: none; filter: drop-shadow(0 0 0 #000) drop-shadow(0 4px 0 #1b0f08); }
+.cross i { display: grid; place-items: center; width: 100%; height: 100%; font-style: normal; font-size: 22px; background: #232a4a; pointer-events: none; }
+.cross i:nth-child(1) { grid-area: 1 / 2; border-radius: 8px 8px 0 0; box-shadow: inset 0 3px 0 #56608f; } .cross i:nth-child(2) { grid-area: 2 / 1; border-radius: 8px 0 0 8px; } .cross i:nth-child(3) { grid-area: 2 / 3; border-radius: 0 8px 8px 0; } .cross i:nth-child(4) { grid-area: 3 / 2; border-radius: 0 0 8px 8px; box-shadow: inset 0 -4px 0 #0f1430; }
+.cross::before { content: ""; grid-area: 2 / 2; width: 100%; height: 100%; background: #232a4a; }
+#right .pad { grid-template: "again ok" auto "back ." auto / 1fr 1fr; gap: 6px 10px; }
+.deck .round { width: min(84px, 100%); aspect-ratio: 1; border-radius: 50%; font-size: 16px; }
+.round.again { grid-area: again; } .round.go { grid-area: ok; } .round.back { grid-area: back; }
+.keys { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 62px); align-content: center; gap: 7px; }
+[data-deck=keys] .deck { padding: 10px 7px; } [data-deck=keys] #left { padding-right: 3.5px; } [data-deck=keys] #right { padding-left: 3.5px; } .turned[data-deck=keys] .deck { padding: 10px 8px; }
+.keys button { font-size: 20px; }
+body:not(.numbers) .keys .number { display: none; }
+.lever { display: grid; place-content: center; justify-items: center; gap: 14px; height: 100%; font-size: 24px; letter-spacing: .06em; }
+.lever i { width: 20px; height: 20px; background: #ffd75e; } .lever.dah i { width: 60px; } .lever.key i { width: 60px; height: 60px; border-radius: 50%; background: #11152b; box-shadow: inset 0 4px 0 #56608f, 0 5px 0 #0f1430; }
+.lever.down i { background: #ff9900; }
+.hammer:not(.turned)[data-deck=key] #right { display: none; } .hammer:not(.turned)[data-deck=key] #left { grid-column: 1 / -1; }
 </style>
 </head>
 <body>
 <main class="set">
+  <section class="deck" id="left" aria-label="Controls"></section>
   <div class="glass"><canvas id="screen" width="256" height="240" aria-label="Morse Mythology game screen"></canvas></div>
+  <section class="deck" id="right" aria-label="More controls"></section>
   <div class="plate"><b>Morse Mythology</b><a id="lesson" href="https://morsemagic.github.io/">Watch the video lessons</a></div>
 </main>
 <p id="aloud" aria-live="polite"></p>
 <script>
 {
+  const finger = matchMedia("(pointer: coarse)");
   const fit = () => {
-    const low = innerHeight <= 500, room = Math.min((innerWidth - (low ? 0 : 90)) / 256, (innerHeight - (low ? 0 : 130)) / 240);
-    document.documentElement.style.setProperty("--scale", low || room < 2 ? room : Math.floor(room * 2) / 2);
+    const low = innerHeight <= 500, phone = finger.matches && (low || innerWidth <= 620), turned = phone && innerWidth > innerHeight;
+    document.body.classList.toggle("phone", phone);
+    document.body.classList.toggle("turned", turned);
+    document.body.classList.toggle("short", phone && innerHeight - innerWidth * 240 / 256 < 270);
+    const room = phone ? turned ? Math.min(innerHeight / 240, (innerWidth - 300) / 256) : Math.min(innerWidth / 256, (innerHeight - 170) / 240) : Math.min((innerWidth - (low ? 0 : 90)) / 256, (innerHeight - (low ? 0 : 130)) / 240);
+    document.documentElement.style.setProperty("--scale", phone || low || room < 2 ? room : Math.floor(room * 2) / 2);
   };
   addEventListener("resize", fit);
   fit();
@@ -56,10 +99,12 @@ a:focus-visible { outline: 3px solid #ff9900; outline-offset: 3px; }
 <script src="src/learn.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/keyer.js"></script>
+<script src="src/pen.js"></script>
 <script src="src/draw.js"></script>
 <script src="src/foes.js"></script>
 <script src="src/world.js"></script>
 <script src="src/scenes.js"></script>
+<script src="src/deck.js"></script>
 <script src="src/saga.js"></script>
 <script src="src/code.js"></script>
 <script src="src/saves.js"></script>

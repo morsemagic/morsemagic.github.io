@@ -1,6 +1,6 @@
 // Your saved game. It lives in the browser you play in, so nobody needs an account.
 const SLOT = "morse-mythology";
-const fresh = () => ({ stage: 0, x: spots["@"][0].x, y: spots["@"][0].y, hero: 0, hp: 8, runes: {}, beaten: [], key: "hammer", hand: "right", pitch: 550, music: 2, lines: false, line: 0.18 });
+const fresh = () => ({ stage: 0, x: spots["@"][0].x, y: spots["@"][0].y, hero: 0, hp: 8, runes: {}, beaten: [], key: "hammer", hand: "right", pitch: 550, music: 2, lines: false, line: 0.18, holds: false });
 
 /** Your saved game, or null if there isn't one we can use. */
 function savedGame() {
