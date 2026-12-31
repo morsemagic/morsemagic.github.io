@@ -164,7 +164,7 @@ Object.assign(FOES, {
       for (let i = 0; i < 12; i++) rect(cx - 5 + i / 3 + chew / 2, cy + 18 + i, 10 - i * 0.7, 1, shade);
     } },
   babble: { name: "BABBLE", hp: 14, hits: 1, room: quay, bed: "a heap of nets", ends: "stops, and listens. It's the first time.", line: "Two at once! Copy the LOW one.", intro: "BABBLE! It's everybody in the market, all at the same time. Hams call it QRM.",
-    noisy: () => true,
+    noise: () => ({ words: chatter() }),
     sends(records, fair) { return barter(this, records, fair, 0.35, GOODS); },
     small(x, y, t) { for (const [i, color] of ["#8c5a94", "#4a7a94", "#94724a"].entries()) { const a = t * 2 + i * 2.1, px = x + Math.cos(a) * 5, py = y + Math.sin(a) * 4; disc(px, py, 5, 4, INK); disc(px, py, 4, 3, color); rect(px - 2, py, 4, 1 + (Math.sin(t * 11 + i * 2) > 0), PAPER); } },
     draw(cx, cy, t, loud) {
@@ -178,7 +178,7 @@ Object.assign(FOES, {
   gullveig: { name: "GULLVEIG", hp: 10, lives: 3, hits: 3, room: quay, bed: "a heap of nets", song: "gullveig", ends: "sits down in the ashes, and counts her buttons.", intro: "GULLVEIG, who buys mistakes! They've burned her three times, and she's always come back.",
     lines: ["\"Last offer, dear!\" Copy it.", "She shouts over the market! Copy the LOW one.", "\"Let's talk terms, dear.\" Copy it."],
     rises: ["The ashes glow, and heap up, and cough. \"TWICE burned, dear. Twice back.\"", "She burns right down to nothing. Then the ashes put their hat back on. \"Where were we, dear?\""],
-    noisy() { return this.lives === 2; },
+    noise() { return this.lives === 2 && { words: chatter() }; },
     sends(records, fair) { return barter(this, records, fair, 0.45, ["ERRORS", "COSTS", "SOLD", "FEES", "OFFER", "LESS", "DEEDS", "SPEND", "OWED", "SELLS"]); },
     draw(cx, cy, t, loud) {
       const gold = "#e0b030", dark = "#a67a18", light = "#ffe08a", sway = Math.sin(t * 1.6) * 2 | 0;

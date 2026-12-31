@@ -46,6 +46,8 @@ const SURPRISES = {
   RED: "", TREE: "", ELDER: "", SEND: "", NEST: "", CODE: "", TEST: "a contest", ES: "and", NET: "a group on the air", STONE: "", CLOSE: "",
   QRP: "low power", RPT: "say that again", PWR: "power", OP: "operator", NW: "now", OWL: "", TOWER: "", SPEED: "", TWO: "", WREN: "", SLEEP: "", CROW: "",
   DX: "a long way off", RX: "receiver", TX: "transmitter", XYL: "the wife", COPY: "CPY, spelled out", COFFEE: "what every radio runs on", FOX: "", FROST: "", FLY: "", YES: "", FLOOR: "", SOFT: "", SORRY: "", PROXY: "", FERRY: "",
+  HW: "how do you copy me?", HR: "here", HPE: "hope", HELLO: "", THOR: "", HORSE: "", HI: "a ham laughing", GL: "good luck", GE: "good evening", GOING: "", NIGHT: "", EIGHTY: "", LIGHT: "", WHISPER: "",
+  AGN: "again", GA: "go ahead", RAIN: "", TEXAS: "", OHIO: "", OREGON: "", HAWAII: "", CANADA: "", SIGNAL: "", STATIC: "", RAGCHEW: "a nice long talk", VY: "very", RCVR: "receiver", OVER: "", EVENING: "", RAVEN: "", GRAVY: "",
 };
 function pickSurprise(records, random = Math.random) {
   const words = Object.keys(records).map(wordOf), letters = lettersOf(records), any = list => list[Math.floor(random() * list.length)];

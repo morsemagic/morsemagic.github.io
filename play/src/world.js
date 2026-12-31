@@ -1,4 +1,4 @@
-// The worlds: walking around, and Midgard, the first one. Alfheim is in alfheim.js, and Vanaheim in vanaheim.js.
+// The worlds: walking around, and Midgard, the first one. The others are in alfheim.js, vanaheim.js and svartalfheim.js.
 // ^ rock  T pine  . snow  , tuft  : path  ~ water  = the Bifrost  s sand  R roof  H wall  D door  M mast  F fire  A anvil  Y Yagidrasil
 // Small letters are people and 1 2 are foes; each world's folk() and foes say who.
 const MIDGARD = `
@@ -81,6 +81,8 @@ function tile(char, season, n) {
       disc(8, 5, 7, 4, c.deep); disc(7, 4, 6, 3, c.leaf); for (let i = 0; i < 5; i++) rect(2 + r() * 10, 1 + r() * 6, 2, 1, c.cap);
     } else if (char === "T" && c.apple) {
       rect(7, 11, 3, 5, "#6b4a30"); disc(8, 6, 7, 6, c.deep); disc(7, 5, 6, 5, c.leaf); for (let i = 0; i < 4; i++) rect(2 + r() * 10, 2 + r() * 8, 2, 2, c.apple); rect(4, 2, 4, 1, c.cap);
+    } else if (char === "T" && c.crystal) {
+      for (const [x, y, half] of [[4, 8, 2], [12, 9, 2], [8, 2, 3]]) for (let row = y; row < 16; row++) { const wide = Math.min(half, (row - y) / 2 | 0); rect(x - wide, row, wide * 2 + 1, 1, c.deep); rect(x - wide, row, wide + 1, 1, c.leaf); if (row < 13) rect(x - wide, row, 1, 1, "#d8f6ff"); }
     } else if (char === "T") {
       rect(7, 13, 3, 3, "#5a3a24");
       for (const [y, half] of [[1, 2], [4, 4], [7, 6], [10, 7]]) { rect(8 - half, y + 1, half * 2, 3, c.deep); rect(8 - half + 1, y, half * 2 - 2, 3, c.leaf); rect(8 - half + 1, y, half, 1, c.cap); }
@@ -122,7 +124,6 @@ const PROPS = {
     disc(x + 8, y + 8, 4, 4, "#e2552a"); disc(x + 8 + (f - 1), y + 6 - f % 2, 3, 4, "#ffb13d"); disc(x + 8, y + 9, 2, 2, "#fff0a8"); rect(x + 5 + f * 3, y - 1 - f, 1, 1, "#ffb13d");
   },
   A(x, y) { rect(x + 2, y + 5, 12, 4, "#39415f"); rect(x + 2, y + 5, 12, 1, "#97a2c2"); rect(x + 6, y + 9, 4, 3, "#39415f"); rect(x + 4, y + 12, 8, 3, "#20263f"); },
-  n(x, y) { rect(x + 7, y + 8, 2, 8, "#5a3a24"); rect(x + 1, y + 1, 14, 8, "#3a2618"); rect(x + 2, y + 2, 12, 6, "#a8764a"); rect(x + 4, y + 4, 8, 1, "#3a2618"); rect(x + 4, y + 6, 5, 1, "#3a2618"); },
 };
 /** A deck of boards over the water. */
 const planks = (x, y) => { for (let i = 0; i < 4; i++) { rect(x, y + i * 4, 16, 3, i % 2 ? "#a87a4c" : "#9a6d42"); rect(x + (i * 7 + 3) % 14, y + i * 4 + 1, 1, 1, "#5a3a24"); } };
@@ -137,7 +138,7 @@ function longship(x, y, t) {
 }
 
 chart("midgard", MIDGARD, {
-  under: { a: "s", 1: ":", 2: ":", q: ":", h: ":" }, props: PROPS, song: () => reached("spring") ? "thaw" : "road",
+  under: { a: "s", 1: ":", 2: ":", q: ":", h: ":" }, song: () => reached("spring") ? "thaw" : "road",
   gate: { x: 44, y: 7 }, heart: [45, 7], season: () => reached("spring") ? "spring" : "winter", next: "spring", bridge: () => reached("grove"),
   foes: { 1: { kind: "static", awake: () => reached("bridge") }, 2: { kind: "lid", awake: () => reached("bridge") } },
   folk() {
@@ -152,6 +153,10 @@ chart("midgard", MIDGARD, {
     ];
     if (reached("mend")) list.push({ name: "ARNE", ...spot("a", 1) });
     return list;
+  },
+  props: {
+    ...PROPS,
+    n(x, y) { rect(x + 7, y + 8, 2, 8, "#5a3a24"); rect(x + 1, y + 1, 14, 8, "#3a2618"); rect(x + 2, y + 2, 12, 6, "#a8764a"); rect(x + 4, y + 4, 8, 1, "#3a2618"); rect(x + 4, y + 6, 5, 1, "#3a2618"); },          // the village sign
   },
   /** Big things that aren't on the map's squares. */
   extras(add, cx, cy, t, season, glow) {
@@ -206,8 +211,9 @@ const world = {
     for (const p of folk()) if (p.name !== "SIGN") standing.push({ base: p.y, draw: () => {
       const x = p.x * TILE - cx, y = p.y * TILE - cy - 2, near = Math.abs(p.x - fx) + Math.abs(p.y - fy) < 1.6;
       if (p.name === "RATATOSKR") return squirrel(x, y, Math.floor(t * 6) % 2);
-      if (FOLK[p.name].beast) return FOLK[p.name].beast(x, y, t + p.x);
-      person(x, y, FOLK[p.name]);
+      const { beast, speaks } = FOLK[p.name];
+      if (beast) beast(x, y, t + p.x); else person(x, y, FOLK[p.name]);
+      if (beast && !speaks) return;
       if (p.name === "ELMER") { raven("dah", x - 13, y + 4 + (Math.sin(t) > 0.96 ? -1 : 0), false); raven("dit", x + 17, y + 9, false, true); }
       if (near && !busy) { rect(x + 1, y - 13, 14, 9, PAPER); rect(x + 6, y - 4, 3, 2, PAPER); for (const i of [0, 1, 2]) rect(x + 4 + i * 3, y - 9, 2, 2, INK); }
     } });
@@ -220,6 +226,7 @@ const world = {
     standing.push({ base: fy + 0.01, draw: () => person(fx * TILE - cx, fy * TILE - cy - 2, HEROES[save.hero], hero.dir, hero.to ? Math.floor(hero.stride * 2) % 4 : 0) });
     standing.sort((a, b) => a.base - b.base).forEach(item => item.draw());
     if (!calm.matches) realm.weather(t, cx, cy, season);
+    realm.shade?.(cx, cy, t, season);
   },
   /** The goal, and an arrow to it, so nobody has to remember where they were. */
   guide(t) {

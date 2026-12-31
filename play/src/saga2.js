@@ -21,7 +21,7 @@ STAGES.push(...[
   { name: "ring", at: [35, 14], words: 9, goal: "Listen at the stone ring", target: () => ({ x: 35, y: 20 }) },
   { name: "pirate", at: [35, 19], words: 9, goal: "Unmask the pirate", target: () => ({ x: 35, y: 20 }) },
   { name: "answer", at: [35, 19], words: 9, goal: "Call CQ from the ring", target: () => ({ x: 35, y: 20 }) },
-  { name: "dawn", at: [35, 19], words: 9, goal: "Listen at YAGIDRASIL", target: () => realm.gate },
+  { name: "dawn", at: [35, 19], words: 9, goal: "Listen at the tree", target: () => realm.gate },
 ].map(stage => ({ ...stage, realm: "alfheim" })));
 
 /** Goes to another world, through the tree. */
@@ -84,7 +84,7 @@ async function contact(entries, { call: sign, rst, who }, { band = "30M", name =
 REALMS.alfheim.talk = {
   async ELMER() {
     const who = "ELMER";
-    if (reached("dawn")) return say(who, "Seven to go. VANAHEIM's next door. Everybody talks, and nobody checks. Bring a pencil.");
+    if (reached("dawn")) return say(who, "Seven to go. VANAHEIM's next door. Everybody talks, and nobody checks. Put your ear to the tree, and it'll take you. Bring a pencil.");
     if (reached("answer")) return say(who, "Same as before. Call. Only now, when somebody sends a name, it's theirs.");
     if (reached("ring")) return say(who, "Write it all down. A log's got a better memory than me. And I've got two ravens.");
     if (reached("hall")) return say(who, "Who are you? Good question. I've had a few names myself. Pick one and stick to it. I never could.");
@@ -322,5 +322,4 @@ async function openThirty() {
   await say(who, "That's thirty meters. Two down, seven to go.");
   await say(who, "And now they know who's calling.");
   await ending(2);
-  await showCode("DONE");
 }

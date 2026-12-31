@@ -23,15 +23,17 @@ const renaming = { label: () => `CALL SIGN: ${save.call}`, turn: async () => { s
 const tv = () => document.body.classList.toggle("lines", save.lines);
 const page = title => () => { rect(0, 0, W, H, INK); box(6, 6, W - 12, H - 12); centered(title, 20, GOLD); };
 async function openMenu() {
+  const walking = front() === world && save.runes.QTH;                           // not in the middle of a lesson or a fight
   for (let at = 0; ;) {
     const items = [
-      { label: "KEEP PLAYING" }, { label: "MY RUNES", go: openRunes }, { label: "SAVE CODE", go: () => showCode() },
+      { label: "KEEP PLAYING" }, ...(walking ? [{ label: "QTH: BACK TO THE TREE", home: true }] : []), { label: "MY RUNES", go: openRunes }, { label: "SAVE CODE", go: () => showCode() },
       ...(save.log.length ? [{ label: "MY LOG", go: openLog }] : []),
       ...[...SETTINGS, ...(save.call ? [renaming] : [])].map(setting => ({ label: setting.label(), go: async () => { await setting.turn(); store(); } })),
       { label: "SAVE AND QUIT", quit: true },
     ];
     at = await choose(items, { x: 34, y: 42, tall: Math.min(19, Math.floor(174 / items.length)), wide: 210, back: true, start: at, frame: () => { page("MENU")(); centered(canSave ? "SAVED IN THIS BROWSER" : "CAN'T SAVE HERE, SORRY", 219, DIM); } });
     if (at <= 0) return;
+    if (items[at].home) { await call("QTH", "Take me home: QTH"); return travel(realm.name); }
     if (!items[at].quit) await items[at].go();
     else if (!save.stage || await showCode("QUIT")) { store(); quit(); return new Promise(() => {}); }
   }
@@ -51,15 +53,15 @@ async function openLog() {
 }
 async function openRunes() {
   for (let at = 0; ;) {
-    const keys = Object.keys(save.runes).sort((a, b) => Object.keys(RUNES).indexOf(a) - Object.keys(RUNES).indexOf(b)), tall = Math.min(16, Math.floor(160 / (keys.length + 1)));
+    const keys = Object.keys(save.runes).sort((a, b) => Object.keys(RUNES).indexOf(a) - Object.keys(RUNES).indexOf(b)), cols = keys.length > 9 ? 2 : 1;
     const frame = () => {
       page("MY RUNES")();
-      keys.forEach((key, i) => { const { step } = save.runes[key]; for (let n = 0; n < 4; n++) rect(118 + n * 14, 39 + i * tall, 10, 6, n <= step ? step === 3 ? GOLD : "#3ce0a0" : "#39415f"); });
+      keys.forEach((key, i) => { const { step } = save.runes[key]; for (let n = 0; n < 4; n++) rect(cols > 1 ? 88 + i % 2 * 114 + n * 10 : 118 + n * 14, 39 + Math.floor(i / cols) * 16, cols > 1 ? 7 : 10, 6, n <= step ? step === 3 ? GOLD : "#3ce0a0" : "#39415f"); });
       if (!keys.length) return centered("None yet. See the old man.", 90, DIM);
       const key = keys[front().at], lines = key ? wrap(RUNES[key].reveal[0].slice(key === "CALL" ? 3 : wordOf(key).length + 2)) : ["Pick one to hear it. When all", "four bars are gold, you know", "it as one sound."];
       lines.forEach((line, i) => centered(line, 200 + i * 11, DIM));
     };
-    at = await choose([...keys.map(key => ({ label: wordOf(key) })), { label: "BACK" }], { x: 34, y: 38, tall, wide: 210, back: true, start: at, frame });
+    at = await choose([...keys.map(key => ({ label: wordOf(key) })), { label: "BACK" }], { cols, x: cols > 1 ? 26 : 34, y: 38, wide: cols > 1 ? 114 : 210, back: true, start: at, frame });
     if (at < 0 || at === keys.length) return;
     hear(wordOf(keys[at]), GAPS[save.runes[keys[at]].step]);
   }
@@ -278,7 +280,7 @@ addEventListener("pointerdown", event => {
     if (x > W - 84 && x < W && y > PANEL && y < PANEL + 20) return front().press("again");
     const lever = save.key === "hammer" ? "key" : levers()[event.clientX < document.documentElement.clientWidth / 2 ? 0 : 1];
     fingers.set(event.pointerId, () => keyer.up(lever));
-    return keyer.down(lever, GLASS);
+    return keyer.down(lever, GLASS, true);
   }
   if (now() <= quietUntil) return;
   const control = event.target.closest("[data-act]");

@@ -1,4 +1,4 @@
-// Chapter One, Midgard (40 meters): the words, the stages, and what everyone says. Chapter Two is in saga2.js, Chapter Three in saga3.js, and DESIGN.md has the other six worlds.
+// Chapter One, Midgard (40 meters): the words, the stages, and what everyone says. Chapters Two to Four are in saga2.js to saga4.js, and DESIGN.md has the other five worlds.
 const RUNES = {
   CQ: { lesson: 1, page: "cq", gaps: [15, 9, 5, 3], short: "strike", effect: "Call out. Hits hardest.",
     reveal: ["CQ. Say it out loud: seek you.", "It means: is anybody out there?"], power: "In battle, CQ is your strongest strike." },
@@ -20,7 +20,7 @@ const STAGES = [
   { name: "grove", at: [27, 14], words: 2, goal: "Find YAGIDRASIL", target: () => spot("q") },
   { name: "shore", at: [44, 17], words: 3, goal: "Follow the path south", target: () => spot("a") },
   { name: "mend", at: [48, 29], words: 4, goal: "Return to YAGIDRASIL", target: () => ({ x: 44, y: 7 }) },
-  { name: "spring", at: [44, 8], words: 4, goal: "Listen at YAGIDRASIL", target: () => ({ x: 44, y: 7 }) },
+  { name: "spring", at: [44, 8], words: 4, goal: "Listen at the tree", target: () => ({ x: 44, y: 7 }) },
 ].map(stage => ({ ...stage, realm: "midgard" }));
 const stageOf = name => STAGES.findIndex(stage => stage.name === name);
 const reached = name => save.stage >= stageOf(name);
@@ -263,23 +263,29 @@ async function finale() {
   await say(who, "That's forty meters open. Midgard's on the air.");
   await say(who, "Eight bands to go. Next time, somebody's going to ask who you are. You'll want a word for that.");
   await ending(1);
-  await showCode("DONE");
 }
 
 const CHAPTERS = [
-  { title: "ONE", words: ["CQ", "QRL", "QRS", "SOS"], moral: ["Somebody had to", "call first."], open: "40 METERS OPEN. 8 BANDS TO GO.", next: ["Chapter Two is open:", "put your ear to the tree."] },
-  { title: "TWO", words: ["RST", "NUM", "5NN", "DE"], moral: ["Now they know", "who's calling."], also: () => `and ${wordOf("CALL")}, your own name`, open: "30 METERS OPEN. 7 BANDS TO GO.", next: ["Chapter Three is open:", "put your ear to the tree."] },
-  { title: "THREE", words: ["CPY", "TNX", "FER"], moral: ["And now you know", "they heard you."], also: () => "and write down who it's FER", open: "17 METERS OPEN. 6 BANDS TO GO.", next: ["Next, Chapter Four:", "QTH, or Home Sweet Home"] },
+  { title: "ONE", words: ["CQ", "QRL", "QRS", "SOS"], moral: ["Somebody had to", "call first."], open: "40 METERS OPEN. 8 BANDS TO GO.", next: ["Chapter Two is open:", "put your ear to the tree."],
+    after: "We're not done with this tree yet. Go on, put your ear to the tree. There's somebody on the next band up. They're whispering." },
+  { title: "TWO", words: ["RST", "NUM", "5NN", "DE"], moral: ["Now they know", "who's calling."], also: () => `and ${wordOf("CALL")}, your own name`, open: "30 METERS OPEN. 7 BANDS TO GO.", next: ["Chapter Three is open:", "put your ear to the tree."],
+    after: "VANAHEIM's next. Head back west, and put your ear to the tree. You'll hear them, all right. They don't whisper." },
+  { title: "THREE", words: ["CPY", "TNX", "FER"], moral: ["And now you know", "they heard you."], also: () => "and write down who it's FER", open: "17 METERS OPEN. 6 BANDS TO GO.", next: ["Chapter Four is open:", "put your ear to the tree."],
+    after: "SVARTALFHEIM's next. Go back up the path, and put your ear to the tree. Down low, this time. It's coming from the roots." },
+  { title: "FOUR", words: ["QTH", "RIG", "ANT", "XCVR"], moral: ["The best antenna is", "the one that's up."], also: () => "and every one of them's home", open: "80 METERS OPEN. 5 BANDS TO GO.", next: ["Next, Chapter Five:", "WX, or Weather Reports"],
+    after: "JOTUNHEIM's next. I put my ear to the tree this morning, and all I got was snow. They're not on the air yet. Stay and talk a while." },
 ];
+/** The card, the save code, and then ELMER. He's the guide, so the last thing you hear is him telling you where to go next. */
 async function ending(chapter) {
-  const { title, words, moral, open, next, also } = CHAPTERS[chapter - 1];
+  const { title, words, moral, open, next, also, after } = CHAPTERS[chapter - 1], wide = words.map(key => wordOf(key).length * 16), space = Math.min(30, (240 - wide.reduce((a, b) => a + b)) / words.length);
   const card = push({ next: true,
     draw(t) {
       sky(t, 1, 240);
       centered(`END OF CHAPTER ${title}`, 34, GOLD);
       moral.forEach((line, i) => centered(line, 58 + i * 16, PAPER, 1.5));
       centered("You can hear and send", 104, PAPER);
-      words.forEach((key, i) => centered(wordOf(key), 120, ORANGE, 2, W / 2 + (i - (words.length - 1) / 2) * 58));
+      let x = W / 2 - (wide.reduce((a, b) => a + b) + space * (words.length - 1)) / 2;
+      words.forEach((key, i) => { text(wordOf(key), x, 120, ORANGE, 2); x += wide[i] + space; });
       if (also) centered(also(), 142, PAPER);
       centered(open, 160, DIM);
       next.forEach((line, i) => centered(line, 180 + i * 12, PAPER));
@@ -288,4 +294,6 @@ async function ending(chapter) {
     press(action) { if (action === "ok" || action === "back") { drop(card); card.done(); } }, tap() { this.press("ok"); },
   });
   await new Promise(done => card.done = done);
+  await showCode("DONE");
+  await say("ELMER", after);
 }

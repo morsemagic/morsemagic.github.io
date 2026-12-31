@@ -56,7 +56,7 @@ function say(who, words, { fast = false } = {}) {
   });
 }
 
-/** Pick one. Options are { label, note }. A note can have two lines.
+/** Pick one. Options are { label, note }. A note can have two lines, and gone means it's faded out.
  *  keyed(key, pasted) and tapped(x, y) turn typing, pasting or a tap somewhere else into an option's number, or -1. Resolves with its number, or -1 for back. */
 function choose(options, { head = "", cols = 1, x = 28, y = PANEL + 8 + (head ? 16 : 0), wide = 116, tall = 16, back = false, again = null, start = 0, noteColor = DIM, keyed = null, tapped = null, frame = () => panel() } = {}) {
   aloud(`${head} ${options.map(option => option.label).join(", ")}`);
@@ -71,7 +71,7 @@ function choose(options, { head = "", cols = 1, x = 28, y = PANEL + 8 + (head ? 
         frame(t);
         if (head) text(head, 16, PANEL + 9, GOLD);
         if (again) text(touching ? "  AGAIN" : "R AGAIN", W - 72, PANEL + 9, DIM);
-        options.forEach((option, i) => { const p = spotOf(i); text(option.label, p.x, p.y, i === at ? "#ffffff" : "#b9c3e0"); if (i === at) text("▶", p.x - 11 + (Math.sin(t * 7) > 0 ? 1 : 0), p.y, GOLD); });
+        options.forEach((option, i) => { const p = spotOf(i); text(option.label, p.x, p.y, option.gone ? "#4d5680" : i === at ? "#ffffff" : "#b9c3e0"); if (i === at) text("▶", p.x - 11 + (Math.sin(t * 7) > 0 ? 1 : 0), p.y, GOLD); });
         const { note } = options[at];
         note?.split("\n").forEach((line, i, all) => text(line, 16, PANEL + 55 + i * 11 - (all.length - 1) * 5, noteColor));
       },
@@ -423,12 +423,17 @@ async function battle(kind) {
   let slow = 0, last = "", turn = 0, rally = true, chosen = 0, broken = false, glanced = false;          // a broken ward needs a solid copy before QRL raises another, and only one near miss in a row glances off
   let aim = false, clean = false, asked = false, named = false;                          // RST doubles a strike, 5NN needs a clean copy, DE asks who's there, and your name hits hardest once
   let promised = false, rushedIn = false;                                                // CPY turns the next solid copy into a blow, and FER gives you one more go before they answer
+  let home = true, power = 0, ears = false, tuned = false;                               // QTH takes you home once, RIG makes three strikes harder, ANT gives you a second go at a copy, and XCVR pays you for one
+  const taken = new Set();                                                               // the runes a hoarder is lying on, until you copy something solid
+  let grabbed = false;
   while (true) {
     // Your turn: pick a rune and send it.
     const known = Object.keys(save.runes), keys = known.filter(key => key !== "NUM" || !save.runes["5NN"]), few = keys.length <= 4;          // 5NN does what 599 does, in fewer sounds
     scene.caption = "";
-    chosen = await choose(keys.map(key => ({ label: few ? `${key} ${RUNES[key].short}` : key === "CALL" ? "NAME" : wordOf(key), note: RUNES[key].effect })), few ? { cols: 2, wide: 118, start: chosen } : { cols: 4, wide: 58, x: 24, start: chosen });
+    chosen = await choose(keys.map(key => ({ label: few ? `${key} ${RUNES[key].short}` : key === "CALL" ? "NAME" : wordOf(key), note: RUNES[key].effect, gone: taken.has(key) || key === "SOS" && foe.deep })), few ? { cols: 2, wide: 118, start: chosen } : { ...(keys.length > 12 ? { cols: 5, wide: 47 } : { cols: 4, wide: 58 }), x: 24, start: chosen });
     const key = keys[chosen], word = wordOf(key), record = save.runes[key];
+    if (taken.has(key)) { await tell(`${foe.name} is lying on your ${word}. Copy one solid, and you'll get it back.`, 2.4); continue; }
+    if (key === "SOS" && foe.deep) { await tell("THOR can't hear you down here. There's half a mountain in the way. Try QTH.", 2.8); continue; }
     if (key === "SOS" && (save.hp > most() / 2 || !rally)) { await tell(rally ? "SOS is for real trouble only. You're not there yet." : "Thor already came once. This one's up to you.", 2.6); continue; }
     reveal(word, 3);                                                             // you send a word as one sound, however far apart you still need its letters to copy it
     scene.marks = record.step < 2;                                               // once you know a word, you send it from memory
@@ -451,8 +456,9 @@ async function battle(kind) {
         await tell("Your signal is back to full strength.");
       } else {
         const report = key === "NUM" || key === "5NN", first = key === "CALL" && !named;
-        let hurt = first ? 4 : key === "CQ" || key === "CALL" ? 2 : report && clean ? 3 : 1;
+        let hurt = first ? 4 : key === "CQ" || key === "CALL" ? 2 : report && clean || key === "XCVR" ? 3 : 1;
         if (tight) hurt++;
+        if (power && !foe.masked) { hurt++; power--; }
         if (aim && key !== "RST" && !foe.masked) { hurt *= 2; aim = false; }
         await tell(first ? `${word}! That's YOU. Nobody else can send it.` : report ? clean ? `${word}! You heard it clearly. It lands hard.` : `${word}? You haven't copied it clearly yet.` : tight ? "GOOD FIST! It rang as one word." : `${word}! It lands.`, first || report ? 1.8 : 0.9);
         await strike(hurt, tight || hurt > 2);
@@ -464,6 +470,19 @@ async function battle(kind) {
         if (key === "CPY") { promised = true; sfx("ward"); await tell("You're all ears. Copy the next one solid, and it hits for 4.", 2.2); }
         if (key === "TNX" && !clean) await tell("Thanks for what? You haven't copied it yet.", 1.9);
         else if (key === "TNX") { save.hp = Math.min(most(), save.hp + 3); sfx("ward"); await tell("Thanks for the copy! It does you good. You get 3 S-units back.", 2.2); }
+        if (key === "QTH" && foe.left > 0) {
+          if (!home) await tell("You've been home once already. It's still there.", 1.9);
+          else if (save.hp === most()) await tell("Home? You've only just left. Save it for when you're tired.", 2.2);
+          else { home = false; save.hp = most(); foe.left = Math.min(foe.hp, foe.left + 3); sfx("ward"); await tell(`Home! You're back to full strength. ${foe.name} has a bit of a rest, too.`, 2.4); }
+        }
+        if (key === "RIG") { power = 3; sfx("ward"); await tell("More power! Your next three strikes hit 1 harder.", 1.9); }
+        if (key === "ANT") { ears = true; sfx("ward"); await tell("Up goes the antenna. If you miss the next one, you get another go.", 2.2); }
+        if (key === "XCVR") { tuned = true; sfx("ward"); await tell("That's the sending half. Copy the next one solid for the receiving half.", 2.2); }
+        if (foe.hoards && foe.left > 0) {
+          taken.add(key);
+          if (!grabbed) { grabbed = true; await tell(`${foe.name} snatches your ${word}! "MINE!" Copy one solid to get it back.`, 2.6); }
+          else if (taken.size > 7) { taken.clear(); await tell("That's more than he can hold! It all slides off again.", 2); }          // so there's always something left to send
+        }
         if (key === "FER" && foe.left > 0 && !rushedIn) { rushedIn = true; sfx("ok"); await tell("So quick to send that you get to go again!", 1.6); continue; }
         if (key === "DE") { asked = true; sfx("ward"); await tell(foe.masks ? "Who's there? The next name will be one from your log." : "Who's there? The next one will be a word you know.", 1.9); }
       }
@@ -486,11 +505,21 @@ async function battle(kind) {
       await say("DIT", "Missed one? Type ? and they'll send it again. Everybody does it.");
     }
     if (foe.masks) { foe.masked = true; foe.face = theirs === "CALL" ? HEROES[save.hero] : FOLK[dial(["SVEN", "HILDA", "DELLING", "BROKK", "SIGNY", "ELMER", "OLGA"])]; sfx("slow"); }
-    const line = foe.lines?.[foe.lives - 1] ?? foe.line, noisy = foe.noisy?.();
+    const line = foe.lines?.[foe.lives - 1] ?? foe.line;
     let asks = 0;
     await tell(theirs === "CALL" && foe.masks ? "He puts on YOUR face! Whose name does he send?" : line ?? (rushed ? "RATATOSKR chatters as fast as he can!" : `${foe.name} sends. Copy it.`), line ? 1.5 : 0.9);
     scene.loud = true;
-    const { typed, again } = await takeDown(() => hear(sent, pace.gap, { ...pace, over: noisy && { words: chatter(), volume: 0.13 / 2 ** asks++ } }));          // ask again, and whoever's on top of you moves off a little
+    const listen = () => takeDown(() => { const noise = foe.noise?.(), { volume = 0.13 } = noise || {}; hear(sent, pace.gap, { ...pace, over: noise && { ...noise, volume: volume / 2 ** asks++ } }); });          // ask again, and whoever's on top of you moves off a little
+    let { typed, again } = await listen();
+    if (ears && !compare(typed, sent).right) {
+      scene.loud = false;
+      sfx("ward");
+      await tell("Not quite. But your antenna pulls it in again. Have another go.", 2.2);
+      scene.loud = true;
+      again++;
+      ({ typed } = await listen());
+    }
+    ears = false;
     scene.loud = false;
     const copied = compare(typed, sent), meaning = SURPRISES[sent] ? ` ${sent}: ${SURPRISES[sent]}.` : "";
     if (copied.near && mine) mine.streak = 0;
@@ -510,10 +539,14 @@ async function battle(kind) {
       scene.show = false;
       if (promised) { promised = false; await tell("CPY! You said you'd copy it, and you did.", 1.6); await strike(4, true); }
       else if (!again) await strike(1);
+      if (tuned) { save.hp = Math.min(most(), save.hp + 3); sfx("ward"); await tell("XCVR works both ways! You get 3 S-units back.", 1.8); }
+      if (taken.size && foe.left > 0) await tell(`${foe.name} lets go. You get ${taken.size > 1 ? "all your words" : "your word"} back.`, 1.4);
+      tuned = false;
+      taken.clear();
       if (moved > 0) { sfx("ward"); await tell(mine.step === GAPS.length - 1 ? `${sent} rings as ONE SOUND now!` : `You know ${sent} better. Its letters move closer.`, 2); }
     } else {
-      promised = false;
-      const hurt = Math.max(foe.hits - (copied.near ? 1 : 0), +glanced);
+      promised = tuned = false;
+      const hurt = Math.max(foe.hits + (taken.size >> 1) - (copied.near ? 1 : 0), +glanced);          // the more he's holding, the harder he hits
       glanced = !hurt;
       if (!hurt) await tell("Nearly all of it! It glances off.", 1.3);
       else if (scene.ward) { scene.ward = false; broken = true; sfx("ward"); await tell("Your ward takes the blow, and breaks."); }

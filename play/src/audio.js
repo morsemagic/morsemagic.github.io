@@ -57,13 +57,13 @@ function schedule(ctx, target, marks, begin, pitch, volume = 0.4, fade = false) 
 }
 
 /** Sends a word to the player. Resolves true at the end, false if something cut it short.
-    over is somebody else sending at the same time, higher and fainter: { words, volume }. Hams call that QRM. */
+    over is somebody else sending at the same time, fainter, and higher unless pitch says otherwise: { words, volume, pitch }. Hams call that QRM. */
 function hear(word, gap = 3, { wpm = 15, volume = 0.4, fade = false, over = null } = {}) {
   hush();
   wake();
   const { marks, length } = timeline(word, gap, 1.2 / wpm), lead = 0.12;
   const at = sound.ctx.currentTime + lead, tones = RATE === 1 ? [schedule(sound.ctx, sound.main, marks, at, save.pitch, volume, fade)] : [];
-  if (over && RATE === 1) tones.push(schedule(sound.ctx, sound.main, timeline(over.words, 3, 1.2 / 18).marks.filter(mark => mark.end < length), at, save.pitch * 1.6, over.volume));
+  if (over && RATE === 1) tones.push(schedule(sound.ctx, sound.main, timeline(over.words, 3, 1.2 / 18).marks.filter(mark => mark.end < length), at, save.pitch * (over.pitch ?? 1.6), over.volume));
   return new Promise(done => {
     Object.assign(tone, { on: true, word, gap, marks, lit: 0, since: -1, begin: now() + lead + (sound.ctx.outputLatency || 0), length });
     tone.stop = finished => {
@@ -210,6 +210,16 @@ const SONGS = {
     { word: "FER", lead: [79, 77, 76, 79, 77, 76, 74, 73], bass: [43, 33], chord: [Gm, A] },
     { word: "TNX", lead: [81, 82, 81, 77, 76, 74, 77], bass: [34, 41], chord: [Bb, F] },
     { word: "FER", lead: [76, 77, 79, 76, 73, 74, 76, 74], bass: [33, 38], chord: [A, Dm] }] },
+  svartalfheim: { step: 0.112, drums: "k..hs..hk.khs..h", phrases: [ // hammers, a long way down: QTH, RIG, QTH, ANT
+    { word: "QTH", lead: [57, 60, 62, 64, 69, 67, 65, 64, 62], bass: [33, 38], chord: [Am, Dm] },
+    { word: "RIG", lead: [62, 65, 64, 62, 60, 64, 62, 57], bass: [38, 33], chord: [Dm, Am] },
+    { word: "QTH", lead: [57, 60, 62, 64, 72, 71, 69, 67, 69], bass: [33, 41], chord: [Am, F] },
+    { word: "ANT", lead: [67, 65, 62, 59, 57], bass: [43, 33], chord: [G, Am] }] },
+  fafnir: { step: 0.092, drums: march, phrases: [      // something big, turning over in its sleep
+    { word: "RIG", lead: [57, 58, 57, 53, 57, 62, 61, 57], bass: [38, 34], chord: [Dm, Bb] },
+    { word: "RIG", lead: [58, 62, 61, 58, 57, 64, 61, 57], bass: [43, 33], chord: [Gm, A] },
+    { word: "QTH", lead: [65, 64, 62, 61, 69, 65, 64, 62, 61], bass: [38, 33], chord: [Dm, A] },
+    { word: "ANT", lead: [70, 69, 65, 61, 62], bass: [34, 38], chord: [Bb, Dm] }] },
   thaw: { step: 0.105, drums: light, phrases: [       // the road song again, in a major key
     { word: "CQ", lead: [69, 74, 76, 74, 78, 76, 74, 76], bass: [38, 43], chord: [D, G] },
     { word: "CQ", lead: [69, 74, 76, 78, 79, 81, 78, 76], bass: [38, 33], chord: [D, A] },

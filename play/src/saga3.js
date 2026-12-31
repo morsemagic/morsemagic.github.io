@@ -15,7 +15,7 @@ STAGES.push(...[
   { name: "orders", at: [36, 7], words: 12, goal: "Take orders at the counter", target: () => ({ x: 19, y: 13 }) },
   { name: "gold", at: [19, 14], words: 12, goal: "Settle up with GULLVEIG", target: () => spot("g") },
   { name: "pier", at: [24, 15], words: 12, goal: "Call CQ from the pier", target: () => ({ x: 5, y: 26 }) },
-  { name: "summer", at: [5, 25], words: 12, goal: "Vanaheim is on the air!", target: null },
+  { name: "summer", at: [5, 25], words: 12, goal: "Listen at the tree", target: () => realm.gate },
 ].map(stage => ({ ...stage, realm: "vanaheim" })));
 
 /** The tree in Alfheim, once thirty meters is open. */
@@ -48,7 +48,7 @@ async function takeOrder(orders, { many, what, who }, how) {
 REALMS.vanaheim.talk = {
   async ELMER() {
     const who = "ELMER";
-    if (reached("summer")) return say(who, "Three down. Next door's underground. SVARTALFHEIM, all dwarf smiths. BROKK's cousins. Don't touch anything.");
+    if (reached("summer")) return say(who, "Three down. Next door's underground. SVARTALFHEIM, all dwarf smiths. BROKK's cousins. Put your ear to the tree, and climb down. Don't touch anything.");
     if (reached("pier")) return say(who, "Everybody's got what they asked for. Go on out to the end, and see who's there.");
     if (reached("gold")) return say(who, "Mind that one. She's been burned before.");
     if (reached("orders")) return say(who, "Write it down, then tell them you've got it. That's the whole secret of marriage, too. So I'm told.");
@@ -162,7 +162,7 @@ REALMS.vanaheim.talk = {
     if (reached("pier")) return openSeventeen();
     return say("", "A fine tall mast, with a gull on it. Nobody's called from here in forty winters. Nobody would have heard.");
   },
-  async TREE() { return ride(); },
+  async TREE() { return reached("summer") && !reached("deep") ? climbDown() : ride(); },
   async FIRE() { return TALK.FIRE("Somebody hands you a fish on a stick. Your signal comes back up to full strength.", "Off in the market, the babble starts up again. Good practice."); },
   async ODD() { return say("ODD", reached("summer") ? "An OX is a fine thing. But he doesn't say much. I miss the FOX's ideas." : reached("gold") ? "One OX, FER ODD! That's me! My name's ODD. It really is." : "I ordered an OX. They sent a FOX. He won't pull a cart. But he's full of ideas."); },
   async FOX() { return say("", "The FOX looks at your key. You get the feeling it knows a better way."); },
@@ -296,5 +296,4 @@ async function openSeventeen() {
   await wait(0.6);
   await say(who, "Three down. Six to go.");
   await ending(3);
-  await showCode("DONE");
 }
